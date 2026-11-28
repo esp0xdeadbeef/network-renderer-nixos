@@ -559,7 +559,15 @@ let
       inherit laneLaneTableByInterface;
     };
 
-  canonicalPolicyRoutesByInterface = canonicalRouteProjection.byInterface;
+  canonicalPolicyRoutesByInterface = import ./container-networks/policy-routing/prune-cross-lane.nix {
+    inherit lib renderedInterfaceNames;
+    routesByInterface = canonicalRouteProjection.byInterface;
+    canonicalRoutes =
+      if selfRuntimeTarget == null then
+        [ ]
+      else
+        builtins.filter (r: (r.target or null) == selfRuntimeTarget) canonicalRoutes;
+  };
   inherit (canonicalRouteProjection) tenantLaneTableByInterface;
 
   canonicalTenantLaneTableByInterface =
