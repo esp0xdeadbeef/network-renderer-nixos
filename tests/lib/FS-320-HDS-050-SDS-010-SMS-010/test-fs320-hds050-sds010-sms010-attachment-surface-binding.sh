@@ -3,10 +3,11 @@
 # GAMP-SCOPE: software-module-test
 #
 # Focused construction test for the attachment surface binding module
-# (SMS-010). Expected state: FAILING. The module does not exist yet; each
-# predicate below names the behaviour the module must implement and the
-# diagnostic it must emit, so a solution can be proven against it without the
-# solution being invented here.
+# (SMS-010). Expected state: PASSING. The module is
+# s88/Unit/physical/attachment-surface.nix: it validates the three-field record, binds the
+# named surface unchanged, reports a class the target cannot express as a limitation rather
+# than a binding, and fails closed on a candidate list (substitution), on a record collapsed
+# to a runtime interface name, and on a target that offers runtime discovery.
 #
 # Predicates, from the SMS:
 #   1. surface record validation — exactly one surfaceClass
