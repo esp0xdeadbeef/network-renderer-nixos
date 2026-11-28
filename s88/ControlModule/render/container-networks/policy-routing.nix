@@ -316,16 +316,8 @@ in
         inherit lib renderedInterfaceNames;
         routesByInterface = policyRoutingWithRelationSelection.routes or { };
       };
-
-      pruned = import ./policy-routing/prune-cross-lane.nix {
-        inherit lib renderedInterfaceNames;
-        routesByInterface = merged;
-        canonicalRoutes =
-          containerModel.canonicalCollections.canonicalRoutes.routes
-            or containerModel.canonicalCollections.canonicalRoutes or [ ];
-      };
     in
-    policyRoutingWithRelationSelection // { routes = pruned; };
+    policyRoutingWithRelationSelection // { routes = merged; };
 
   rawRoutesByInterface = policyRoutingWithRelationSelection.routes or { };
   inherit modeledScopedDestinationsByLane;
