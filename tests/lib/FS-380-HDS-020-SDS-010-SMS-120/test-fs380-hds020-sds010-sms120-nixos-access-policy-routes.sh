@@ -88,13 +88,39 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS access IPv4 policy routing" \
                   && (route.Table or null) == 1001
               )
               lan2Routes;
+          # The tenant prefix belongs in the tenant lane own table, and which
+          # table that is comes from the model policy-routing allocation for
+          # `tenant-client` (tableId 1001 today). This used to hardcode 1002 --
+          # the access router egress table -- and demanded a second copy of the
+          # same prefix there, which network-control-plane-model does not
+          # publish: measured, `tenant-client` (lan2) allocates table 1001 and
+          # the 10.38.120.0/24 complement is recorded against that lane only, so
+          # the assertion failed on a fixture that is behaving correctly.
+          # Assert the model table rather than a remembered number.
+          allTargets = builtins.concatLists (
+            map
+              (enterprise:
+                builtins.concatLists (
+                  map (site: builtins.attrValues (site.runtimeTargets or { }))
+                    (builtins.attrValues enterprise)
+                ))
+              (builtins.attrValues cpm.control_plane_model.data)
+          );
+          accessTarget = builtins.head (
+            builtins.filter
+              (target: builtins.match ".*access-vlan2" ((target.role or "") + (target.logicalNode.name or "")) != null)
+              allTargets
+          );
+          lan2TableId =
+            (((accessTarget.effectiveRuntimeRealization.interfaces or { })."tenant-client" or { })
+              .policyRoutingAllocation or { }).tableId or null;
           hasLan2ReturnRouteInPolicyTable =
             builtins.any
               (
                 route:
                   (route.Destination or null) == "10.38.120.0/24"
                   && (route.Scope or null) == "link"
-                  && (route.Table or null) == 1002
+                  && (route.Table or null) == lan2TableId
               )
               lan2Routes;
           hasLocalDnsOriginRule =

@@ -99,14 +99,29 @@ let
               canonicalTarget = runtimeTargetByContainer.${containerName};
               existingTarget =
                 if builtins.isAttrs (model.runtimeTarget or null) then model.runtimeTarget else { };
+
+              canonicalFacts =
+                if builtins.isAttrs (canonicalTarget.facts or null) then canonicalTarget.facts else { };
+
+              canonicalSiteData = if builtins.isAttrs canonicalSites then canonicalSites else { };
+              enterpriseSites =
+                (canonicalSiteData.byEnterprise or { }).${canonicalTarget.enterprise or ""} or { };
+              siteData = enterpriseSites.${canonicalTarget.site or ""} or { };
+              siteTargets = siteData.runtimeTargets or { };
+              siteTarget = siteTargets.${canonicalTarget.target or ""} or (siteTargets.${containerName} or { });
+              siteFacts = if builtins.isAttrs siteTarget then siteTarget // (siteTarget.facts or { }) else { };
             in
             model
             // {
-              runtimeTarget = existingTarget // {
-                enterprise = canonicalTarget.enterprise or null;
-                site = canonicalTarget.site or null;
-                target = canonicalTarget.target or null;
-              };
+              runtimeTarget =
+                existingTarget
+                // canonicalFacts
+                // siteFacts
+                // {
+                  enterprise = canonicalTarget.enterprise or null;
+                  site = canonicalTarget.site or null;
+                  target = canonicalTarget.target or null;
+                };
             }
           else
             model
