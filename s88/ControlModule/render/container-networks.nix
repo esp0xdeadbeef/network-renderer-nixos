@@ -660,7 +660,17 @@ let
               }
               routes;
 
-          keep = ownUnique.routes;
+          keep = builtins.filter (
+            route:
+            let
+              owner =
+                if claimed route then
+                  canonicalOwnerName (route.Destination or null) (route.Table or null)
+                else
+                  null;
+            in
+            if owner != null then name == "10-${owner}" else !(builtins.elem (routeKey route) acc.seen)
+          ) ownUnique.routes;
         in
         {
           seen = acc.seen ++ map routeKey (builtins.filter claimed keep);
