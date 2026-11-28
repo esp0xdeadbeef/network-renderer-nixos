@@ -1,24 +1,18 @@
 { lib }:
 
 let
+
   nftCommentLimit = 128;
 
   escapeComment = value: builtins.replaceStrings [ "\\" "\"" ] [ "\\\\" "\\\"" ] value;
 
-  sanitize =
-    value:
-    builtins.replaceStrings [ "\n" "\r" "\t" ] [ " " " " " " ] (
-      builtins.replaceStrings [ "\\" "\"" ] [ "" "" ] value
-    );
+  sanitize = value: builtins.replaceStrings [ "\n" "\r" "\t" "\\" "\"" ] [ " " " " " " "" "" ] value;
+
+  truncate = value: builtins.substring 0 nftCommentLimit value;
 
   normalizedText = text: builtins.replaceStrings [ "  " "\t" ] [ " " " " ] (sanitize text);
 
-  shortHash =
-    text:
-    let
-      hashed = builtins.hashString "sha256" (normalizedText text);
-    in
-    builtins.substring 0 12 hashed;
+  shortHash = text: builtins.substring 0 12 (builtins.hashString "sha256" (normalizedText text));
 
   makeTag =
     scope: id: ordinal:
@@ -34,24 +28,34 @@ let
       index: rule:
       let
         ordinal = index + 1;
-        tag = makeTag scope rule.id ordinal;
+        hasLabel = rule ? label && builtins.isString rule.label && rule.label != "";
+        generatedTag = makeTag scope rule.id ordinal;
+        comment =
+          if hasLabel then
+
+            truncate (sanitize rule.label)
+          else if builtins.stringLength generatedTag <= nftCommentLimit then
+            generatedTag
+          else
+            throw "s88/ControlModule/firewall/emission/rule-tag.nix: nft rule tag exceeds ${toString nftCommentLimit} bytes: ${generatedTag}";
       in
       {
-        inherit (rule) id text ordinal;
-        tag = tag;
-        line = "${rule.text} comment \"${escapeComment tag}\"";
+        inherit (rule) id;
+        inherit ordinal;
+        tag = generatedTag;
+        inherit comment;
+        line = "${rule.text} comment \"${escapeComment comment}\"";
       }
     ) sorted;
 
-  assertTagFits =
-    tag:
-    if builtins.stringLength tag <= nftCommentLimit then
-      tag
-    else
-      throw "s88/ControlModule/firewall/emission/rule-tag.nix: nft rule tag exceeds ${toString nftCommentLimit} bytes (${toString (builtins.stringLength tag)}): ${tag}";
+  manifestOf =
+    scope: tagged:
+    map (rule: {
+      chain = scope;
+      inherit (rule) id ordinal comment;
 
-  tagChain =
-    scope: rules: map (rule: rule // { tag = assertTagFits rule.tag; }) (assignChain scope rules);
+      ruleNumber = rule.ordinal;
+    }) tagged;
 in
 {
   inherit
@@ -60,6 +64,7 @@ in
     shortHash
     normalizedText
     makeTag
-    tagChain
+    assignChain
+    manifestOf
     ;
 }

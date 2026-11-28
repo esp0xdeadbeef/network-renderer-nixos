@@ -19,9 +19,7 @@
   natPostroutingRules6 ? [ ],
   clampMssInterfaces ? [ ],
   clampMssMtuByName ? { },
-  # `emit` keeps this file's historical contract (a ruleset string) while also
-  # exposing the tag manifest that makes nft rule numbers computable from the
-  # model. Callers that need the numbers ask for "manifest" or "both".
+
   emit ? "ruleset",
 }:
 
@@ -47,12 +45,32 @@ let
 
   inherit (ruleTag) escapeComment;
 
-  stripComment =
+  preambleEntry = index: id: text: {
+    inherit id text;
+    orderKey = "!${toString index}-${id}";
+  };
+
+  modelOrderKey = key: "~${key}";
+
+  splitComment =
     rule:
     let
       parts = builtins.split " comment \"" rule;
     in
-    if builtins.length parts <= 1 then rule else builtins.head (builtins.head parts);
+    if builtins.length parts <= 1 then
+      {
+        text = rule;
+        label = null;
+      }
+    else
+      {
+        text = builtins.head parts;
+        label = builtins.substring 0 (builtins.stringLength (builtins.elemAt parts 2) - 1) (
+          builtins.elemAt parts 2
+        );
+      };
+
+  stripComment = rule: (splitComment rule).text;
 
   pairRuleId =
     pair: fallbackText:
@@ -256,16 +274,29 @@ let
 
       matchExprs = combineMatches (combineMatches (combineMatches customMatches sourceMatches) destinationMatches) rawMatches;
 
-      ruleId = pairRuleId pair "iifname ${renderIfExpr inIfs} oifname ${renderIfExpr outIfs}";
-    in
-    map (matchPart: {
-      id = ruleId;
+      label = if pair ? comment && builtins.isString pair.comment then pair.comment else null;
 
-      orderKey = ruleId;
-      text = "iifname ${renderIfExpr inIfs} oifname ${renderIfExpr outIfs}${
-        lib.optionalString (matchPart != "") " ${matchPart}"
-      }${connectionStateExpr} ${action}";
-    }) matchExprs;
+      ruleText =
+        matchPart:
+        "iifname ${renderIfExpr inIfs} oifname ${renderIfExpr outIfs}${
+          lib.optionalString (matchPart != "") " ${matchPart}"
+        }${connectionStateExpr} ${action}";
+    in
+    map (
+      matchPart:
+      let
+        text = ruleText matchPart;
+      in
+      {
+
+        id = pairRuleId pair text;
+        inherit label;
+        orderKey = modelOrderKey text;
+        inherit text;
+      }
+    ) matchExprs;
+
+  labelOfRaw = rule: (splitComment rule).label;
 
   rawRuleEntries =
     scopePrefix: rules:
@@ -273,18 +304,28 @@ let
       rule:
       let
         text = stripComment rule;
+        label = labelOfRaw rule;
       in
       {
         id = "${scopePrefix}-${ruleTag.shortHash text}";
-        orderKey = text;
+        orderKey = modelOrderKey text;
         inherit text;
+        label = if builtins.isString label && label != "" then label else null;
       }
     ) (lib.filter (rule: builtins.isString rule && rule != "") rules);
 
   forwardEntries =
     (lib.concatMap renderPairRules forwardPairs) ++ (rawRuleEntries "fwd-raw" forwardRules);
 
-  renderedForwardRules = map (rule: rule.line) (ruleTag.tagChain "fw-fwd" forwardEntries);
+  inputPreamble = [
+    (preambleEntry 0 "base-lo-accept" ''iifname "lo" accept'')
+    (preambleEntry 1 "base-ct-established" "ct state established,related accept")
+  ];
+
+  forwardPreamble = [
+    (preambleEntry 0 "base-ct-invalid" "ct state invalid drop")
+    (preambleEntry 1 "base-ct-established" "ct state established,related accept")
+  ];
 
   renderChainRules =
     rules:
@@ -306,7 +347,7 @@ let
       [
         {
           id = "nat-masquerade-${familyExpr}";
-          orderKey = "0000-nat-masquerade-${familyExpr}";
+          orderKey = modelOrderKey "0000-nat-masquerade-${familyExpr}";
           text = "oifname ${renderIfExpr ifs}${
             lib.optionalString (sources != [ ]) " ${familyExpr} saddr ${renderValueExpr sources}"
           } masquerade";
@@ -315,12 +356,15 @@ let
 
   taggedInputRules = taggedInput;
   taggedOutputRules = taggedOutput;
-  taggedPrerouting4 = ruleTag.tagChain "nat-pre4" (rawRuleEntries "natpre4" natPreroutingRules4);
-  taggedPrerouting6 = ruleTag.tagChain "nat-pre6" (rawRuleEntries "natpre6" natPreroutingRules6);
-  taggedPostrouting4 = ruleTag.tagChain "nat-post4" (
+  renderedInputRules = map (rule: rule.line) taggedInputRules;
+  renderedForwardRules = map (rule: rule.line) taggedForward;
+  renderedOutputRules = map (rule: rule.line) taggedOutputRules;
+  taggedPrerouting4 = ruleTag.assignChain "nat-pre4" (rawRuleEntries "natpre4" natPreroutingRules4);
+  taggedPrerouting6 = ruleTag.assignChain "nat-pre6" (rawRuleEntries "natpre6" natPreroutingRules6);
+  taggedPostrouting4 = ruleTag.assignChain "nat-post4" (
     masqueradeEntry natIfs4 nat4Sources "ip" ++ rawRuleEntries "natpost4" natPostroutingRules4
   );
-  taggedPostrouting6 = ruleTag.tagChain "nat-post6" (
+  taggedPostrouting6 = ruleTag.assignChain "nat-post6" (
     masqueradeEntry natIfs6 nat6Sources "ip6" ++ rawRuleEntries "natpost6" natPostroutingRules6
   );
   prerouting4 = map (rule: rule.line) taggedPrerouting4;
@@ -357,43 +401,32 @@ let
       ) ifs
     );
 
-  chainManifest =
-    scope: tagged:
-    map (rule: {
-      chain = scope;
-      inherit (rule) id ordinal tag;
-    }) tagged;
-
-  taggedForward = ruleTag.tagChain "fw-fwd" forwardEntries;
-  taggedInput = ruleTag.tagChain "fw-in" (rawRuleEntries "in-raw" inputRules);
-  taggedOutput = ruleTag.tagChain "fw-out" (rawRuleEntries "out-raw" outputRules);
+  taggedForward = ruleTag.assignChain "fw-fwd" (forwardPreamble ++ forwardEntries);
+  taggedInput = ruleTag.assignChain "fw-in" (inputPreamble ++ rawRuleEntries "in-raw" inputRules);
+  taggedOutput = ruleTag.assignChain "fw-out" (rawRuleEntries "out-raw" outputRules);
 
   manifest =
-    chainManifest "fw-fwd" taggedForward
-    ++ chainManifest "fw-in" taggedInput
-    ++ chainManifest "fw-out" taggedOutput
-    ++ chainManifest "nat-pre4" taggedPrerouting4
-    ++ chainManifest "nat-pre6" taggedPrerouting6
-    ++ chainManifest "nat-post4" taggedPostrouting4
-    ++ chainManifest "nat-post6" taggedPostrouting6;
+    ruleTag.manifestOf "fw-fwd" taggedForward
+    ++ ruleTag.manifestOf "fw-in" taggedInput
+    ++ ruleTag.manifestOf "fw-out" taggedOutput
+    ++ ruleTag.manifestOf "nat-pre4" taggedPrerouting4
+    ++ ruleTag.manifestOf "nat-pre6" taggedPrerouting6
+    ++ ruleTag.manifestOf "nat-post4" taggedPostrouting4
+    ++ ruleTag.manifestOf "nat-post6" taggedPostrouting6;
   ruleset = ''
-    table inet ${tableName} {
-      chain input {
-        type filter hook input priority filter; policy ${inputPolicy};
-        iifname "lo" accept
-        ct state established,related accept
-    ${renderChainRules (map (rule: rule.line) taggedInputRules)}  }
+      table inet ${tableName} {
+        chain input {
+          type filter hook input priority filter; policy ${inputPolicy};
+    ${renderChainRules renderedInputRules}  }
 
-      chain forward {
-        type filter hook forward priority filter; policy ${forwardPolicy};
-        ct state invalid drop
-        ct state established,related accept
+        chain forward {
+          type filter hook forward priority filter; policy ${forwardPolicy};
     ${renderChainRules renderedForwardRules}  }
 
-      chain output {
-        type filter hook output priority filter; policy ${outputPolicy};
-    ${renderChainRules (map (rule: rule.line) taggedOutputRules)}  }
-    }
+        chain output {
+          type filter hook output priority filter; policy ${outputPolicy};
+    ${renderChainRules renderedOutputRules}  }
+      }
   ''
   + lib.optionalString (natIfs4 != [ ] || prerouting4 != [ ] || postrouting4 != [ ]) ''
 
