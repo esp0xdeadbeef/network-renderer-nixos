@@ -3,11 +3,6 @@
 let
   peers = import ./peers.nix { inherit lib common; };
 
-  # FS-984/FS-370: `lib.hasInfix` compiles to `builtins.match ".*X.*"`.
-  # Running that regex over a full emitted firewall ruleset (tens of KB) makes
-  # the Nix regex engine recurse and overflow the evaluator stack
-  # (s-router-cobalt / s-router-neon). The ruleset is line-oriented and each
-  # line is short, so search line by line instead.
   rulesetContains =
     needle: ruleset:
     builtins.isString ruleset
@@ -16,9 +11,7 @@ let
   attrsOrEmpty = value: if builtins.isAttrs value then value else { };
   listOrEmpty = value: if builtins.isList value then value else [ ];
 
-  stringOrNull =
-    value:
-    if builtins.isString value && value != "" then value else null;
+  stringOrNull = value: if builtins.isString value && value != "" then value else null;
 
   prefixFamily =
     prefix:
@@ -42,9 +35,9 @@ let
 
   interfaceKeysFor =
     byInterface: interfaceName:
-    lib.filter
-      (name: name == interfaceName || lib.hasSuffix "-${interfaceName}" name)
-      (builtins.attrNames byInterface);
+    lib.filter (name: name == interfaceName || lib.hasSuffix "-${interfaceName}" name) (
+      builtins.attrNames byInterface
+    );
 
   entriesForInterface =
     byInterface: interfaceName:
@@ -53,31 +46,27 @@ let
   indexedEntries =
     byInterface:
     lib.concatLists (
-      lib.mapAttrsToList
-        (name: entries: map (entry: entry // { _s88OutputInterface = name; }) (listOrEmpty entries))
-        byInterface
+      lib.mapAttrsToList (
+        name: entries: map (entry: entry // { _s88OutputInterface = name; }) (listOrEmpty entries)
+      ) byInterface
     );
 
   normalizeRulesByRenderedInterface =
     renderedInterfaceNames: rulesByInterface:
     builtins.listToAttrs (
-      lib.mapAttrsToList
-        (ifName: rules: {
-          name = renderedInterfaceNames.${ifName} or ifName;
-          value = listOrEmpty rules;
-        })
-        (attrsOrEmpty rulesByInterface)
+      lib.mapAttrsToList (ifName: rules: {
+        name = renderedInterfaceNames.${ifName} or ifName;
+        value = listOrEmpty rules;
+      }) (attrsOrEmpty rulesByInterface)
     );
 
   normalizeRoutesByRenderedInterface =
     renderedInterfaceNames: routesByInterface:
     builtins.listToAttrs (
-      lib.mapAttrsToList
-        (ifName: routes: {
-          name = renderedInterfaceNames.${ifName} or ifName;
-          value = listOrEmpty routes;
-        })
-        (attrsOrEmpty routesByInterface)
+      lib.mapAttrsToList (ifName: routes: {
+        name = renderedInterfaceNames.${ifName} or ifName;
+        value = listOrEmpty routes;
+      }) (attrsOrEmpty routesByInterface)
     );
 
   addressForFamily =
@@ -102,49 +91,42 @@ let
 
   hasMaterializedRule =
     rulesByInterface: lane: prefix:
-    builtins.any
-      (
-        rule:
-        (rule.To or null) == prefix.prefix
-        && (rule.IncomingInterface or null) == lane.policyInterface
-        && (rule.Table or null) != 254
-      )
-      (lib.concatLists (builtins.attrValues (attrsOrEmpty rulesByInterface)));
+    builtins.any (
+      rule:
+      (rule.To or null) == prefix.prefix
+      && (rule.IncomingInterface or null) == lane.policyInterface
+      && (rule.Table or null) != 254
+    ) (lib.concatLists (builtins.attrValues (attrsOrEmpty rulesByInterface)));
 
   hasMaterializedRoute =
     routesByInterface: lane: prefix:
-    builtins.any
-      (
-        route:
-        (route.Destination or null) == prefix.prefix
-        && ((prefix.gateway or null) == null || (route.Gateway or null) == prefix.gateway)
-      )
-      (entriesForInterface routesByInterface lane.accessInterface);
+    builtins.any (
+      route:
+      (route.Destination or null) == prefix.prefix
+      && ((prefix.gateway or null) == null || (route.Gateway or null) == prefix.gateway)
+    ) (entriesForInterface routesByInterface lane.accessInterface);
 
   actualRouteFor =
     routesByInterface: prefix:
     let
-      matches = lib.filter (route: (route.Destination or null) == prefix.prefix) (indexedEntries routesByInterface);
+      matches = lib.filter (route: (route.Destination or null) == prefix.prefix) (
+        indexedEntries routesByInterface
+      );
     in
     if matches == [ ] then null else builtins.head matches;
 
   reverseRulePresent =
     ruleset: lane:
-    rulesetContains
-      "iifname \"${lane.policyInterface}\" oifname \"${lane.accessInterface}\""
-      ruleset
+    rulesetContains "iifname \"${lane.policyInterface}\" oifname \"${lane.accessInterface}\"" ruleset
     && rulesetContains "accept comment \"${lane.comment}\"" ruleset;
 
-  forceChecks =
-    checks:
-    builtins.foldl' (ok: check: builtins.seq check ok) true checks;
+  forceChecks = checks: builtins.foldl' (ok: check: builtins.seq check ok) true checks;
 
   interfaceKeyForRenderedName =
     renderedInterfaceNames: renderedName:
-    lib.findFirst
-      (name: (renderedInterfaceNames.${name} or null) == renderedName)
-      null
-      (builtins.attrNames renderedInterfaceNames);
+    lib.findFirst (name: (renderedInterfaceNames.${name} or null) == renderedName) null (
+      builtins.attrNames renderedInterfaceNames
+    );
 
   accessUnitForRenderedName =
     interfaces: renderedInterfaceNames: renderedName:
@@ -158,54 +140,47 @@ let
   prefixesForAccessUnit =
     tenantPrefixOwners: accessUnit:
     let
-      ownerEntries = lib.filter
-        (
-          owner:
-          builtins.isAttrs owner
-          && (owner.owner or null) == accessUnit
-          && prefixValue owner != null
-        )
-        (builtins.attrValues tenantPrefixOwners);
+      ownerEntries = lib.filter (
+        owner: builtins.isAttrs owner && (owner.owner or null) == accessUnit && prefixValue owner != null
+      ) (builtins.attrValues tenantPrefixOwners);
     in
-    map
-      (owner: {
-        family = if builtins.isInt (owner.family or null) then owner.family else if lib.hasInfix ":" (prefixValue owner) then 6 else 4;
-        prefix = prefixValue owner;
-      })
-      ownerEntries;
+    map (owner: {
+      family =
+        if builtins.isInt (owner.family or null) then
+          owner.family
+        else if lib.hasInfix ":" (prefixValue owner) then
+          6
+        else
+          4;
+      prefix = prefixValue owner;
+    }) ownerEntries;
 
   explicitReversePairs =
     forwardingIntent:
-    lib.filter
-      (
-        pair:
-        builtins.isAttrs pair
-        && (pair.action or "accept") == "accept"
-        && builtins.isString (pair.comment or null)
-        && lib.hasInfix "selector-handoff-reverse" pair.comment
-        && !(lib.hasInfix "runtime-origin" pair.comment)
-      )
-      (listOrEmpty ((attrsOrEmpty forwardingIntent).normalizedExplicitForwardPairs or null));
+    lib.filter (
+      pair:
+      builtins.isAttrs pair
+      && ((pair.action or null) == "accept" || (pair.action or null) == "allow")
+      && builtins.isString (pair.comment or null)
+      && lib.hasInfix "selector-handoff-reverse" pair.comment
+      && !(lib.hasInfix "runtime-origin" pair.comment)
+    ) (listOrEmpty ((attrsOrEmpty forwardingIntent).normalizedExplicitForwardPairs or null));
 in
 rec {
   validateMaterializedArtifacts =
-    { traceId ? "FS-370-HDS-010-SDS-010-SMS-120"
-    , nodeName ? "unknown"
-    , expectedLanes ? [ ]
-    , rulesByInterface ? { }
-    , routesByInterface ? { }
-    , ruleset ? null
-    ,
+    {
+      traceId ? "FS-370-HDS-010-SDS-010-SMS-120",
+      nodeName ? "unknown",
+      expectedLanes ? [ ],
+      rulesByInterface ? { },
+      routesByInterface ? { },
+      ruleset ? null,
     }:
     let
       flatRules = lib.concatLists (builtins.attrValues (attrsOrEmpty rulesByInterface));
-      catchAllRules = lib.filter
-        (
-          rule:
-          (rule.To or null) == "0.0.0.0/0"
-          || (rule.To or null) == "::/0"
-        )
-        flatRules;
+      catchAllRules = lib.filter (
+        rule: (rule.To or null) == "0.0.0.0/0" || (rule.To or null) == "::/0"
+      ) flatRules;
       routeFailureFor =
         lane: prefix:
         let
@@ -224,7 +199,9 @@ rec {
           if catchAllRules == [ ] then
             true
           else
-            throw "${traceId}: prohibited-default-route diagnostic for ${nodeName}: policy rule uses To=${(builtins.head catchAllRules).To or "unknown"} on ${((builtins.head catchAllRules).IncomingInterface or "unknown")}"
+            throw "${traceId}: prohibited-default-route diagnostic for ${nodeName}: policy rule uses To=${
+              (builtins.head catchAllRules).To or "unknown"
+            } on ${((builtins.head catchAllRules).IncomingInterface or "unknown")}"
         )
         (
           if !(rulesetContains "selector-handoff" ruleset) || !(rulesetContains "no-uplink" ruleset) then
@@ -233,104 +210,88 @@ rec {
             throw "${traceId}: wrong-comment diagnostic for ${nodeName}: selector handoff nft comment collapsed to no-uplink"
         )
       ]
-      ++ lib.concatMap
-        (
-          lane:
-          [
-            (
-              if ruleset == null || reverseRulePresent ruleset lane then
-                true
-              else
-                throw "${traceId}: missing reverse accept rule diagnostic for ${nodeName} lane ${lane.lane}: expected iifname ${lane.policyInterface} oifname ${lane.accessInterface} comment ${lane.comment}"
-            )
-          ]
-          ++ map
-            (
-              prefix:
-              if hasMaterializedRule rulesByInterface lane prefix then
-                true
-              else
-                throw "${traceId}: missing per-lane ip rule diagnostic for ${nodeName} lane ${lane.lane}: To=${prefix.prefix} iif=${lane.policyInterface}"
-            )
-            (lane.prefixes or [ ])
-          ++ map
-            (
-              prefix:
-              if hasMaterializedRoute routesByInterface lane prefix then
-                true
-              else
-                routeFailureFor lane prefix
-            )
-            (lane.prefixes or [ ])
-        )
-        expectedLanes
+      ++ lib.concatMap (
+        lane:
+        [
+          (
+            if ruleset == null || reverseRulePresent ruleset lane then
+              true
+            else
+              throw "${traceId}: missing reverse accept rule diagnostic for ${nodeName} lane ${lane.lane}: expected iifname ${lane.policyInterface} oifname ${lane.accessInterface} comment ${lane.comment}"
+          )
+        ]
+        ++ map (
+          prefix:
+          if hasMaterializedRule rulesByInterface lane prefix then
+            true
+          else
+            throw "${traceId}: missing per-lane ip rule diagnostic for ${nodeName} lane ${lane.lane}: To=${prefix.prefix} iif=${lane.policyInterface}"
+        ) (lane.prefixes or [ ])
+        ++ map (
+          prefix:
+          if hasMaterializedRoute routesByInterface lane prefix then true else routeFailureFor lane prefix
+        ) (lane.prefixes or [ ])
+      ) expectedLanes
     );
 
   expectedLanesFromContainer =
-    { containerModel
-    , interfaces
-    , renderedInterfaceNames
-    , forwardingIntent ? null
-    , isExpectedPolicyInterface ? (_: true)
-    , isExpectedAccessInterface ? (_: true)
-    ,
+    {
+      containerModel,
+      interfaces,
+      renderedInterfaceNames,
+      forwardingIntent ? null,
+      isExpectedPolicyInterface ? (_: true),
+      isExpectedAccessInterface ? (_: true),
     }:
     let
-      tenantPrefixOwners = attrsOrEmpty ((attrsOrEmpty (containerModel.site or null)).tenantPrefixOwners or null);
+      tenantPrefixOwners = attrsOrEmpty (
+        (attrsOrEmpty (containerModel.site or null)).tenantPrefixOwners or null
+      );
       laneForPair =
         pair:
-        lib.concatMap
-          (
-            policyInterface:
-            lib.concatMap
+        lib.concatMap (
+          policyInterface:
+          lib.concatMap (
+            accessInterface:
+            let
+              accessKey = interfaceKeyForRenderedName renderedInterfaceNames accessInterface;
+              accessIface = if accessKey == null then { } else attrsOrEmpty interfaces.${accessKey};
+              accessUnit = accessUnitForRenderedName interfaces renderedInterfaceNames accessInterface;
+              basePrefixes =
+                if accessUnit == null then [ ] else prefixesForAccessUnit tenantPrefixOwners accessUnit;
+              prefixes = map (prefix: prefix // { gateway = gatewayForPrefix accessIface prefix; }) basePrefixes;
+            in
+            lib.optional
               (
-                accessInterface:
-                let
-                  accessKey = interfaceKeyForRenderedName renderedInterfaceNames accessInterface;
-                  accessIface = if accessKey == null then { } else attrsOrEmpty interfaces.${accessKey};
-                  accessUnit = accessUnitForRenderedName interfaces renderedInterfaceNames accessInterface;
-                  basePrefixes =
-                    if accessUnit == null then
-                      [ ]
-                    else
-                      prefixesForAccessUnit tenantPrefixOwners accessUnit;
-                  prefixes = map
-                    (prefix: prefix // { gateway = gatewayForPrefix accessIface prefix; })
-                    basePrefixes;
-                in
-                lib.optional
-                  (
-                    prefixes != [ ]
-                    && isExpectedPolicyInterface policyInterface
-                    && isExpectedAccessInterface accessInterface
-                  )
-                  {
-                  lane = if accessUnit == null then accessInterface else accessUnit;
-                  inherit
-                    policyInterface
-                    accessInterface
-                    prefixes
-                    ;
-                  comment = pair.comment;
-                }
+                prefixes != [ ]
+                && isExpectedPolicyInterface policyInterface
+                && isExpectedAccessInterface accessInterface
               )
-              (listOrEmpty (pair."out" or null))
-          )
-          (listOrEmpty (pair."in" or null));
+              {
+                lane = if accessUnit == null then accessInterface else accessUnit;
+                inherit
+                  policyInterface
+                  accessInterface
+                  prefixes
+                  ;
+                comment = pair.comment;
+              }
+          ) (listOrEmpty (pair."out" or null))
+        ) (listOrEmpty (pair."in" or null));
     in
     lib.concatMap laneForPair (explicitReversePairs forwardingIntent);
 
   validateContainer =
-    { nodeName ? null
-    , containerModel
-    , interfaces
-    , renderedInterfaceNames
-    , forwardingIntent ? null
-    , isExpectedPolicyInterface ? (_: true)
-    , isExpectedAccessInterface ? (_: true)
-    , policyRoutingByInterface
-    , firewallRuleset ? null
-    ,
+    {
+      nodeName ? null,
+      containerModel,
+      interfaces,
+      renderedInterfaceNames,
+      forwardingIntent ? null,
+      isExpectedPolicyInterface ? (_: true),
+      isExpectedAccessInterface ? (_: true),
+      policyRoutingByInterface,
+      firewallRuleset ? null,
     }:
     let
       resolvedNodeName =

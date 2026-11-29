@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# GAMP-SCOPE: construction-test
+#
+# Fail-closed defaults for the firewall emitter.
+#
+# A default that allows is a default that fails open: a caller that forgets to
+# state a policy, or a model fact that arrives without an action, silently
+# becomes an accept. Every such default in the emitter now resolves to drop, and
+# an explicit accept has to be stated by whoever means it.
+set -euo pipefail
+
+repo_root="${SMS_TEST_REPO_ROOT:-$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)}"
+source "${repo_root}/tests/lib/test-common.sh"
+
+fail() {
+  echo "FAIL firewall-fail-closed-defaults: $*" >&2
+  exit 1
+}
+
+result="$(
+  REPO_ROOT="${repo_root}" nix eval --impure --json --expr '
+    let
+      root = builtins.getEnv "REPO_ROOT";
+      flake = builtins.getFlake ("path:" + root);
+      lib = flake.inputs.nixpkgs.lib;
+      render = import (root + "/s88/ControlModule/firewall/emission/render-ruleset.nix") {
+        inherit lib;
+      };
+
+      pair = extra: { "in" = [ "eth0" ]; out = [ "eth1" ]; match = "meta l4proto tcp"; } // extra;
+
+      # No policies stated at all: every chain hook must default to drop.
+      noPolicies = render { forwardPairs = [ ]; };
+      # An explicit accept must still be honoured.
+      explicitAccept = render {
+        inputPolicy = "accept";
+        outputPolicy = "accept";
+        forwardPairs = [ (pair { action = "accept"; }) ];
+      };
+      noAction = render { forwardPairs = [ (pair { }) ]; };
+      unknownAction = render { forwardPairs = [ (pair { action = "permit"; }) ]; };
+      denyAction = render { forwardPairs = [ (pair { action = "deny"; }) ]; };
+      allowAction = render { forwardPairs = [ (pair { action = "allow"; }) ]; };
+
+      count = needle: haystack: builtins.length (lib.filter (s: lib.hasInfix needle s) (lib.splitString "\n" haystack));
+      # The rule the probe pair produced, isolated from the emitter own preamble
+      # rules (the loopback and conntrack accepts), which are not under test.
+      pairLines =
+        text: lib.filter (line: lib.hasInfix "iifname \"eth0\"" line) (lib.splitString "\n" text);
+      pairDrops = text: let lines = pairLines text; in lines != [ ] && lib.all (line: lib.hasInfix " drop" line && !(lib.hasInfix " accept" line)) lines;
+      pairAccepts = text: let lines = pairLines text; in lines != [ ] && lib.all (line: lib.hasInfix " accept" line) lines;
+    in
+    {
+      defaultDropHooks = count "policy drop;" noPolicies;
+      defaultAcceptHooks = count "policy accept;" noPolicies;
+      noActionDrops = pairDrops noAction;
+      unknownActionDrops = pairDrops unknownAction;
+      denyDrops = pairDrops denyAction;
+      allowAccepts = pairAccepts allowAction;
+      explicitAcceptHonoured =
+        count "policy accept;" explicitAccept == 2 && pairAccepts explicitAccept;
+    }
+  '
+)" || fail "nix eval of the fail-closed probe failed"
+
+get() {
+  local file
+  file="$(mktemp)"
+  printf '%s' "${result}" >"${file}"
+  _jq -r ".$1" "${file}"
+  rm -f "${file}"
+}
+
+# 1. Unstated policies are drop. The emitter writes three filter hooks
+#    (input, forward, output); all three must be drop.
+[[ "$(get defaultDropHooks)" -eq 3 ]] \
+  || fail "expected all 3 filter hooks to default to 'policy drop', got $(get defaultDropHooks)"
+[[ "$(get defaultAcceptHooks)" -eq 0 ]] \
+  || fail "an unstated policy defaulted to 'policy accept'"
+
+# 2. A forward pair without an action is a drop, not an accept.
+[[ "$(get noActionDrops)" == "true" ]] || fail "a forward pair with no action did not default to drop"
+
+# 3. An unrecognised action is a drop. Emitting it verbatim would either fail to
+#    parse or leave a hole; fail closed instead.
+[[ "$(get unknownActionDrops)" == "true" ]] \
+  || fail "an unrecognised action did not default to drop"
+
+# 4. Explicit verdicts still work in both directions.
+[[ "$(get denyDrops)" == "true" ]] || fail "an explicit deny no longer produces drop"
+[[ "$(get allowAccepts)" == "true" ]] || fail "an explicit allow no longer produces accept"
+[[ "$(get explicitAcceptHonoured)" == "true" ]] \
+  || fail "an explicitly configured accept policy was overridden"
+
+pass "firewall-fail-closed-defaults: unstated policies and actions resolve to drop, explicit verdicts still honoured"

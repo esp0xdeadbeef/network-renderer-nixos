@@ -19,7 +19,9 @@ let
     pairs:
     lib.concatMap (
       pair:
-      if !(builtins.isAttrs pair) || (pair.action or "accept") != "accept" then
+      if
+        !(builtins.isAttrs pair) || !((pair.action or null) == "accept" || (pair.action or null) == "allow")
+      then
         [ ]
       else
         lib.concatMap (

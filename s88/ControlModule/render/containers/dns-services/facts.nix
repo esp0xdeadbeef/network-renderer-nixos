@@ -314,7 +314,7 @@ let
   explicitDnsForwardPairs = lib.filter (
     pair:
     builtins.isAttrs pair
-    && (pair.action or "accept") == "accept"
+    && ((pair.action or null) == "accept" || (pair.action or null) == "allow")
     && (pair.trafficType or null) == "dns"
     && builtins.isList (pair."in" or null)
   ) (forwardingIntent.normalizedExplicitForwardPairs or [ ]);
@@ -322,7 +322,7 @@ let
   explicitDnsServiceEgressPairs = lib.filter (
     pair:
     builtins.isAttrs pair
-    && (pair.action or "accept") == "accept"
+    && ((pair.action or null) == "accept" || (pair.action or null) == "allow")
     && (pair.trafficType or null) == "dns"
     && builtins.isList (pair."in" or null)
     && builtins.isList (pair."out" or null)

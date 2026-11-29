@@ -110,7 +110,11 @@ if communicationContract ? relations && builtins.isList communicationContract.re
   (lib.concatMap (
     relation:
     let
-      action = if (relation.action or "allow") == "deny" then "drop" else "accept";
+      action =
+        if (relation.action or null) == "allow" || (relation.action or null) == "accept" then
+          "accept"
+        else
+          "drop";
       fromInterfaces = keepLocalOnly (resolveRelationEndpoint relation (relation.from or null));
       toInterfaces = keepLocalOnly (resolveRelationEndpoint relation (relation.to or null));
       trafficMatches = renderTrafficType (

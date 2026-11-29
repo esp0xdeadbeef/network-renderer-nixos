@@ -2,8 +2,8 @@
 
 {
   tableName ? "router",
-  inputPolicy ? "accept",
-  outputPolicy ? "accept",
+  inputPolicy ? "drop",
+  outputPolicy ? "drop",
   forwardPolicy ? "drop",
   forwardPairs ? [ ],
   forwardRules ? [ ],
@@ -247,8 +247,8 @@ let
         in
         if fromOut != null then fromOut else attrOr "oifname" null pair;
 
-      rawAction = if pair ? action && builtins.isString pair.action then pair.action else "accept";
-      action = if rawAction == "deny" then "drop" else rawAction;
+      rawAction = if pair ? action && builtins.isString pair.action then pair.action else "drop";
+      action = if rawAction == "allow" || rawAction == "accept" then "accept" else "drop";
 
       customMatches =
         if pair ? match && builtins.isString pair.match && pair.match != "" then [ pair.match ] else [ "" ];

@@ -31,7 +31,7 @@ let
           (attrOr pair "out" [ ]) ++ (attrOr pair "oifname" [ ]) ++ (attrOr pair "to" [ ])
         );
         action = normalizeAction (
-          if pair ? action && builtins.isString pair.action then pair.action else "accept"
+          if pair ? action && builtins.isString pair.action then pair.action else "drop"
         );
       in
       if inIfs == [ ] || outIfs == [ ] then
@@ -57,7 +57,7 @@ let
         inIfs = resolveInterfaceTokens (attrOr rule "fromInterface" [ ]);
         outIfs = resolveInterfaceTokens (attrOr rule "toInterface" [ ]);
         action = normalizeAction (
-          if rule ? action && builtins.isString rule.action then rule.action else "accept"
+          if rule ? action && builtins.isString rule.action then rule.action else "drop"
         );
         baseComment =
           if builtins.isString (rule.relationId or null) then

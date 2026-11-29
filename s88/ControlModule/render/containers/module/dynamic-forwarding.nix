@@ -11,7 +11,8 @@ let
     let
       name = "s88-dynamic-forward-${builtins.toString index}";
       familyExpr = if (rule.family or 6) == 4 then "ip saddr" else "ip6 saddr";
-      action = if (rule.action or "accept") == "drop" then "drop" else "accept";
+      action =
+        if (rule.action or null) == "allow" || (rule.action or null) == "accept" then "accept" else "drop";
       deriveTenantPrefix = rule.deriveTenantPrefix or false;
     in
     ''

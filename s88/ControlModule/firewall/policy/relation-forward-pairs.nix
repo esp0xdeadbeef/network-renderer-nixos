@@ -1,7 +1,7 @@
-{ lib
-, communicationContract ? { }
-, endpointMap ? { }
-,
+{
+  lib,
+  communicationContract ? { },
+  endpointMap ? { },
 }:
 
 let
@@ -12,7 +12,9 @@ let
       (_: [ ]);
 
   resolveRelationEndpoint =
-    if endpointMap ? resolveRelationEndpoint && builtins.isFunction endpointMap.resolveRelationEndpoint then
+    if
+      endpointMap ? resolveRelationEndpoint && builtins.isFunction endpointMap.resolveRelationEndpoint
+    then
       endpointMap.resolveRelationEndpoint
     else
       (_: resolveEndpoint);
@@ -21,7 +23,10 @@ let
     if endpointMap ? allowForwardPair && builtins.isFunction endpointMap.allowForwardPair then
       endpointMap.allowForwardPair
     else
-      (_: _: _: true);
+      (
+        _: _: _:
+        true
+      );
 
   relationNameOf =
     relation:
@@ -44,31 +49,29 @@ let
     else
       [ ];
 in
-lib.concatMap
-  (
-    relation:
-    let
-      action = if (relation.action or "allow") == "deny" then "drop" else "accept";
-      fromInterfaces = resolveRelationEndpoint relation (relation.from or null);
-      toInterfaces = resolveRelationEndpoint relation (relation.to or null);
-      trafficType =
-        if relation ? trafficType && builtins.isString relation.trafficType then
-          relation.trafficType
-        else
-          "any";
-      comment = relationNameOf relation;
-    in
-    lib.concatMap
-      (
-        fromIf:
-        map
-          (toIf: {
-            "in" = [ fromIf ];
-            "out" = [ toIf ];
-            inherit action trafficType comment;
-          })
-          (lib.filter (toIf: allowForwardPair relation fromIf toIf) toInterfaces)
-      )
-      fromInterfaces
-  )
-  relations
+lib.concatMap (
+  relation:
+  let
+    action =
+      if (relation.action or null) == "allow" || (relation.action or null) == "accept" then
+        "accept"
+      else
+        "drop";
+    fromInterfaces = resolveRelationEndpoint relation (relation.from or null);
+    toInterfaces = resolveRelationEndpoint relation (relation.to or null);
+    trafficType =
+      if relation ? trafficType && builtins.isString relation.trafficType then
+        relation.trafficType
+      else
+        "any";
+    comment = relationNameOf relation;
+  in
+  lib.concatMap (
+    fromIf:
+    map (toIf: {
+      "in" = [ fromIf ];
+      "out" = [ toIf ];
+      inherit action trafficType comment;
+    }) (lib.filter (toIf: allowForwardPair relation fromIf toIf) toInterfaces)
+  ) fromInterfaces
+) relations
