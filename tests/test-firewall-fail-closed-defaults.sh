@@ -128,6 +128,14 @@ fi
 #      * In the ROUTER table the opposite holds: that chain is the verdict point, so
 #        it must be `policy drop`; `policy accept` there is the fail-open default.
 #
+#    TRACE: FS-310-HDS-010-SDS-010-SMS-130 (Renderer No-Policy-Invention),
+#    "Base-chain verdict ownership" and seeded negative 3. The rule is not local
+#    engineering: the SMS states that exactly one chain per hook owns the verdict
+#    and carries `policy drop`, and that every other base chain on that hook is
+#    auxiliary and carries `policy accept`, because a drop verdict in any base
+#    chain wins while an accept ends only its own chain. It also names the site
+#    that paid for getting this wrong (the DNS forwarding gateway).
+#
 #    The previous form of this check asserted "no `policy accept` on a forward hook"
 #    and therefore flagged the correct auxiliary shape while saying nothing about the
 #    auxiliary drop that took the site down. It also matched a single source LINE, so
