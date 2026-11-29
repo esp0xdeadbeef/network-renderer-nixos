@@ -1,13 +1,23 @@
 # S88 test integrity manifest -- generated, not hand-edited.
-# PROTECTED-COUNT: 6
+# PROTECTED-COUNT: 16
 #
 # Format: <sha256>  <path relative to the repository root>.
 # A change to a protected test must change this file in the same commit,
 # so the change is reviewed instead of landing quietly. See
 # tests/test-s88-test-integrity.sh for what this does and does not detect.
-6db2578e09151d9eb16178bb80a257b8adb6d79cca7b30f7f1286f427cddb604  tests/test-s88-authority-not-derived.sh
-09eef79a3f7a934be4646e6a7346cc694325f851c9dd6eefd8740d6244f5141d  tests/test-s88-code-traceability.sh
-736ac9398d308190e52ac7fd7cde838f9aa55a3b3197b89a51493af94626f4d2  tests/test-s88-import-graph-coherence.sh
-f9e34bef9c24252fd9080d85a5895affab3ae57d98e898f6bd4d24ddfa83fc3c  tests/test-s88-no-silent-repair.sh
-3e16efb1f2e335f3c3f9ca3d9b162593727e4be23a0ff41925e65faa0a003077  tests/test-s88-render-coherence.sh
-a5c7a4bde08305aca2c7e31c242d58024a871c26f8c71f705c7bc68efe7fe596  tests/test-s88-test-integrity.sh
+e5f3ee9c3f3b16a41f2f21334a7c327ed4c312835ed8c13b335865719ed53815  tests/FS-310-HDS-010-SDS-010-SMS-130-provenance-authority-negatives-s88-authority-not-derived.sh
+5b240b518569776878e3d03ccc5a4ab31ea1c2fac2eb2e78a63499172c6fd7b0  tests/FS-310-HDS-010-SDS-010-SMS-130-s88-authority-not-derived.sh
+5cb6956a2886dc3405c76f3b5a83c69db129b12ed4878ae9cb870d1bbfd145c3  tests/FS-310-HDS-020-SDS-010-SMS-060-s88-authority-not-derived.sh
+4539d7a866024ce91182786b11a80e97d02f7c7a8fd69143613efc312279a8fe  tests/FS-010-HDS-010-SDS-010-SMS-010-s88-code-traceability.sh
+e0ce009fc55742b93cef61eca9f609809b8e4e7193a11fc201d6a12b8311ccae  tests/FS-540-HDS-010-SDS-010-SMS-020-resolver-upstream-reachability-s88-code-traceability.sh
+7003d78924bfb76ac26fe5c1f6e7460b55d7efc6b0a2642d5e4e69ee0a6225b0  tests/FS-540-HDS-010-SDS-010-SMS-020-s88-code-traceability.sh
+29e5ab9f8be63b48e5f31678fdfbfe99ce39b39a563fe02c0f72e39f08ddfd94  tests/FS-460-HDS-010-SDS-010-SMS-010-s88-import-graph-coherence.sh
+7cd786fb735a51a6c4726e860fc35119ca9fd5a7942094cba76f0246cbecdbc3  tests/FS-500-HDS-010-SDS-010-SMS-010-dns-hat-evidence-debug-payload-s88-import-graph-coherence.sh
+8c2d720b1eeb1a99665ea0a3315c8993695fb636b2e755665ab84309919a774a  tests/FS-500-HDS-010-SDS-010-SMS-010-s88-import-graph-coherence.sh
+3a7a210a20a2753157a6b93c11fd3a3b2c7d8b862f5aba1121b5ab127e796163  tests/FS-310-HDS-010-SDS-010-SMS-110-s88-no-silent-repair.sh
+471cab440ceb90d4b932187e033e1eeecd138cb1ce4207df8b536d2fc3c51cb0  tests/FS-310-HDS-040-SDS-010-SMS-100-no-canonical-repair-s88-no-silent-repair.sh
+204702fd191b19731fa488f528034b965e11caf24d10fdda77ae37c4fb38b0b3  tests/FS-310-HDS-040-SDS-010-SMS-100-s88-no-silent-repair.sh
+df623f24ee315c702a84d1630999b1d8148f3d11c1c18fbdcacf8ee5ab9700a0  tests/FS-310-HDS-010-SDS-010-SMS-110-s88-render-coherence.sh
+25c9a60d552a5cea4f54d682f918c4c7ed27cc7709692ca1741b9f9a2bf3f71a  tests/FS-370-HDS-010-SDS-010-SMS-120-runtime-origin-loopback-egress-render-s88-render-coherence.sh
+8d7727313ebde4e03a3d6b43d9234ccf444ae8be88a5e249c086a63066866cb7  tests/FS-370-HDS-010-SDS-010-SMS-120-s88-render-coherence.sh
+c3bccb8397e0dc9a8499f39e772d8e61bc889b28eb2b36e51f4b162440333bfd  tests/test-s88-test-integrity.sh
