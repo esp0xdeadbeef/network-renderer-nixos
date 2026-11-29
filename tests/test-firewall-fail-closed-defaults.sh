@@ -112,11 +112,16 @@ if [[ -n "${fail_open_defaults}" ]]; then
 fi
 
 # 2. A filter chain the renderer hooks on forward or input must default to drop.
-#    nat/route/mangle chains and the output chain (host-originated traffic) are
-#    deliberately excluded: this check is about traffic the renderer forwards or
-#    accepts on behalf of someone else.
+#    nat/route chains and the output chain (host-originated traffic) are excluded:
+#    this check is about traffic the renderer forwards or accepts for someone
+#    else. `priority mangle` chains are excluded because nft only permits hooking
+#    a filter chain and a mutation chain must accept to not drop what it does not
+#    rewrite. The pattern must use `.*`, not `[^;]*`: the hook line contains a
+#    semicolon before `policy`, so a negated-class pattern matches nothing and the
+#    gate passes over a real violation (measured twice).
 fail_open_hooks="$(
-  grep -rn --include='*.nix' -E 'type filter hook (forward|input)[^;]*policy accept' "${scan_root}" || true
+  grep -rn --include='*.nix' -E 'type filter hook (forward|input).*policy accept' "${scan_root}" \
+    | grep -v 'priority mangle' || true
 )"
 if [[ -n "${fail_open_hooks}" ]]; then
   echo "${fail_open_hooks}" >&2
