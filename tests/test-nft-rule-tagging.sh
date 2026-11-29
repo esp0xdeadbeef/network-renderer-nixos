@@ -61,6 +61,8 @@ result="$(
         inputRules = [ "iifname \"eth9\" accept condition-state established" ];
         natInterfaces = [ "wan0" ];
         natPostroutingRules4 = [ "oifname \"wan0\" masquerade" ];
+        clampMssInterfaces = [ "wan0" "ppp1" ];
+        clampMssMtuByName = { ppp1 = 1492; };
       };
 
       before = render ((args [ ]) // { emit = "both"; });
@@ -77,7 +79,9 @@ result="$(
           in
           trimmed != ""
           && !(lib.hasPrefix "type " trimmed)
-          && (lib.hasInfix " accept" trimmed || lib.hasInfix " drop" trimmed || lib.hasInfix " masquerade" trimmed)
+          && !(lib.hasPrefix "chain " trimmed)
+          && !(lib.hasPrefix "table " trimmed)
+          && trimmed != "}"
         ) (lib.splitString "\n" text);
 
       # A rule is identified when it carries a comment. nft permits exactly one

@@ -380,26 +380,48 @@ let
     in
     if builtins.isInt mtu && mtu > 0 then mtu else null;
 
-  renderClampIngress =
-    ifs:
-    lib.concatStringsSep "\n" (
-      map (
-        ifName:
-        let
-          mtu = clampMtuFor ifName;
-        in
-        if mtu == null then
-          ''iifname "${ifName}" tcp flags syn tcp option maxseg size set rt mtu''
-        else
-          ''iifname "${ifName}" meta nfproto ipv4 tcp flags syn tcp option maxseg size set ${
+  clampEntriesFor =
+    ifName:
+    let
+      mtu = clampMtuFor ifName;
+    in
+    if mtu == null then
+      [
+        {
+          id = "mangle-clamp-ingress-${ifName}";
+          text = ''iifname "${ifName}" tcp flags syn tcp option maxseg size set rt mtu'';
+        }
+      ]
+    else
+      [
+        {
+          id = "mangle-clamp-ingress-${ifName}-ipv4";
+          text = ''iifname "${ifName}" meta nfproto ipv4 tcp flags syn tcp option maxseg size set ${
             toString (lib.max 0 (mtu - 40))
-          }''
-          + "\n"
-          + ''iifname "${ifName}" meta nfproto ipv6 tcp flags syn tcp option maxseg size set ${
+          }'';
+        }
+        {
+          id = "mangle-clamp-ingress-${ifName}-ipv6";
+          text = ''iifname "${ifName}" meta nfproto ipv6 tcp flags syn tcp option maxseg size set ${
             toString (lib.max 0 (mtu - 60))
-          }''
-      ) ifs
-    );
+          }'';
+        }
+      ];
+
+  mangleEntries =
+    lib.imap0
+      (index: entry: entry // { orderKey = modelOrderKey "clamp-${toString index}-${entry.id}"; })
+      (
+        [
+          {
+            id = "mangle-clamp-egress";
+            text = "oifname ${renderIfExpr clampIfs} tcp flags syn tcp option maxseg size set rt mtu";
+          }
+        ]
+        ++ lib.concatMap clampEntriesFor clampIfs
+      );
+
+  taggedMangle = ruleTag.assignChain "mangle" mangleEntries;
 
   taggedForward = ruleTag.assignChain "fw-fwd" (forwardPreamble ++ forwardEntries);
   taggedInput = ruleTag.assignChain "fw-in" (inputPreamble ++ rawRuleEntries "in-raw" inputRules);
@@ -412,7 +434,8 @@ let
     ++ ruleTag.manifestOf "nat-pre4" taggedPrerouting4
     ++ ruleTag.manifestOf "nat-pre6" taggedPrerouting6
     ++ ruleTag.manifestOf "nat-post4" taggedPostrouting4
-    ++ ruleTag.manifestOf "nat-post6" taggedPostrouting6;
+    ++ ruleTag.manifestOf "nat-post6" taggedPostrouting6
+    ++ ruleTag.manifestOf "mangle" taggedMangle;
   ruleset = ''
       table inet ${tableName} {
         chain input {
@@ -458,13 +481,11 @@ let
   ''
   + lib.optionalString (clampIfs != [ ]) ''
 
-      table inet mangle {
-        chain forward {
-          type filter hook forward priority mangle; policy accept;
-          oifname ${renderIfExpr clampIfs} tcp flags syn tcp option maxseg size set rt mtu
-    ${renderClampIngress clampIfs}
+        table inet mangle {
+          chain forward {
+            type filter hook forward priority mangle; policy accept;
+    ${renderChainRules (map (rule: rule.line) taggedMangle)}      }
         }
-      }
   '';
 in
 if emit == "ruleset" then
