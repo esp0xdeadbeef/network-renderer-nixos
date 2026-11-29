@@ -141,3 +141,38 @@ if [[ -n "${fail_open_hooks}" ]]; then
 fi
 
 pass "firewall-fail-closed-defaults: no fail-open verdict defaults or hook policies in s88"
+
+# --- layer authority --------------------------------------------------------
+# FS/README: "A renderer consumes only the validated canonical realization
+# bundle ... they do not invent, duplicate, or obtain network meaning from
+# another source." The fallback that reconstructed canonicalSites from the plain
+# CPM is therefore a wrong-layer violation, and it must fail rather than let a
+# degraded bundle render successfully.
+cc_json="$(
+  REPO_ROOT="${repo_root}" nix eval --impure --json --expr '
+    let
+      root = builtins.getEnv "REPO_ROOT";
+      flake = builtins.getFlake ("path:" + root);
+      lib = flake.inputs.nixpkgs.lib;
+      render = import (root + "/s88/ControlModule/firewall/lookup/communication-contract.nix");
+      degraded = builtins.tryEval (builtins.deepSeq (render {
+        inherit lib;
+        cpm = { canonicalSites = { byEnterprise = { }; }; };
+        runtimeTarget = { };
+        canonicalCollections = { };
+      }) true);
+    in { degradedFailsClosed = degraded.success == false; }
+  '
+)" || fail "nix eval of the degraded-bundle probe failed"
+
+degraded_ok="$(
+  local_file="$(mktemp)"
+  printf '%s' "${cc_json}" >"${local_file}"
+  _jq -r '.degradedFailsClosed' "${local_file}"
+  rm -f "${local_file}"
+)"
+
+[[ "${degraded_ok}" == "true" ]] \
+  || fail "a renderer without canonicalSites still rendered: it obtained network meaning from the plain CPM instead of the validated bundle"
+
+pass "firewall-fail-closed-defaults: a degraded canonical bundle fails closed instead of falling back to the plain CPM"

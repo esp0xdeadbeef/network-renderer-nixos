@@ -103,7 +103,7 @@ let
     if builtins.isAttrs (canonicalCollections.canonicalSites or null) then
       canonicalCollections.canonicalSites
     else
-      cpmEnvelope.canonicalSites or { };
+      throw "FS-310-HDS-040-SDS-010-SMS-100: canonicalSites is missing from the validated bundle's canonicalCollections. This renderer may not reconstruct it from the plain control-plane model. Repair upstream: network-realization-model must project canonicalSites into the bundle.";
 
   canonicalSiteRecord =
     let
