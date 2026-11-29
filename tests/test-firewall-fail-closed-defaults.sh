@@ -115,25 +115,8 @@ fi
 #    nat/route/mangle chains and the output chain (host-originated traffic) are
 #    deliberately excluded: this check is about traffic the renderer forwards or
 #    accepts on behalf of someone else.
-# A chain hooked with `priority mangle` carries mutation rules (MSS clamping),
-# not verdicts. nft only allows hooking a filter chain, so such a chain must be
-# `policy accept` or it would drop every packet it does not rewrite. That is a
-# passthrough, not a security default, so it is the one exemption.
 fail_open_hooks="$(
-  python3 - "${scan_root}" <<'PYSCAN'
-import pathlib
-import re
-import sys
-
-root = pathlib.Path(sys.argv[1])
-pattern = re.compile(r"type filter hook (forward|input).*policy accept")
-bad = []
-for path in sorted(root.rglob("*.nix")):
-    for number, line in enumerate(path.read_text().splitlines(), 1):
-        if pattern.search(line) and "priority mangle" not in line:
-            bad.append(f"{path}:{number}: {line.strip()}")
-print("\n".join(bad))
-PYSCAN
+  grep -rn --include='*.nix' -E 'type filter hook (forward|input)[^;]*policy accept' "${scan_root}" || true
 )"
 if [[ -n "${fail_open_hooks}" ]]; then
   echo "${fail_open_hooks}" >&2

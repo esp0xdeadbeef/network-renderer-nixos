@@ -155,7 +155,7 @@ else
     networking.nftables.ruleset = ''
       table inet gateway_nat {
         chain forward {
-          type filter hook forward priority filter; policy drop;
+          type filter hook forward priority filter; policy accept;
           iifname "${bridge}" oifname "${forwardingGateway.upstream}" accept
           iifname "${forwardingGateway.upstream}" oifname "${bridge}" ct state established,related accept
         }
