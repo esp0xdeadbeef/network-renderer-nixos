@@ -471,6 +471,43 @@ fi
 echo ""
 
 # ============================================================
+# N6 — RR_RAW_CPM_INPUT (ratchet): a renderer must not gain new public
+# entrypoints that accept a control-plane artifact as semantic input.
+#
+# The SMS requires "a valid CPM artifact directly to the renderer" to raise
+# RR_RAW_CPM_INPUT. This renderer still exposes such entrypoints, so the predicate
+# is not yet construction-provable as a refusal. Rather than record that as a
+# note, count them and refuse any increase: the debt can only shrink, and a new
+# CPM-shaped input path fails the gate immediately.
+# ============================================================
+echo "--- N6: no new public CPM entrypoint (RR_RAW_CPM_INPUT ratchet)"
+CPM_ENTRYPOINT_BASELINE=4
+# Match every name the SMS lists for a raw control-plane input, not just `cpm`:
+# a new entrypoint that calls the same thing `controlPlane` or `semanticModel` is
+# the same RR_RAW_CPM_INPUT violation, and a `cpm`-only pattern misses it
+# (measured: an injected `controlPlane ? null` was counted as zero).
+cpm_entrypoints="$(grep -rnE '^[[:space:]]*(cpm|cpmPath|controlPlane|semanticModel|semanticArtifact|controlPlaneEnvelope)[[:space:]]*\?[[:space:]]*' "${src_dir}/Unit/api/default.nix" "${src_dir}/ControlModule/lookup/render-inputs.nix" 2>/dev/null || true)"
+cpm_entrypoint_count="$(printf '%s\n' "${cpm_entrypoints}" | grep -c . || true)"
+echo "  public CPM-accepting parameter(s): ${cpm_entrypoint_count} (baseline ${CPM_ENTRYPOINT_BASELINE})"
+printf '%s\n' "${cpm_entrypoints}" | grep . | sed 's/^/    /' || true
+if [[ "${cpm_entrypoint_count}" -gt "${CPM_ENTRYPOINT_BASELINE}" ]]; then
+  echo "  FAIL: a new public entrypoint accepts a control-plane artifact (RR_RAW_CPM_INPUT)"
+  all_checks_passed=false
+else
+  echo "  PASS: no new CPM entrypoint; ${cpm_entrypoint_count} tracked for migration"
+fi
+
+# The sanctioned conversion must exist, or the debt has no route out: a CPM is
+# only usable after network-realization-model releases the canonical bundle.
+if grep -q 'canonicalFromCpm' "${src_dir}/Unit/api/default.nix"; then
+  echo "  PASS: canonicalFromCpm is the sanctioned CPM -> validated bundle conversion"
+else
+  echo "  FAIL: no canonicalFromCpm conversion; a CPM has no sanctioned route into the renderer"
+  all_checks_passed=false
+fi
+echo ""
+
+# ============================================================
 # Report
 # ============================================================
 total_known=$((upstream_path_count + realization_node_count))
@@ -486,7 +523,7 @@ if [[ "${all_checks_passed}" == "true" ]]; then
   echo "  RR_PLATFORM_BINDING_INVALID: N4 (unvalidated binding) — NR_PLATFORM_BINDING_UNVALIDATED rejected + R2 recovered"
   echo ""
   echo "GAPS (RR_* predicates tracked but not yet construction-provable):"
-  echo "  RR_RAW_CPM_INPUT — old direct-CPM API still accessible; gate pending"
+  echo "  RR_RAW_CPM_INPUT — ratcheted: no new CPM entrypoint may be added; ${cpm_entrypoint_count} existing tracked for migration (refusal not yet enforced)"
   echo "  RR_PLATFORM_BINDING_AUTHORITY — binding semantic authority check pending"
   echo "  RR_PEER_RENDERER_INPUT — no peer renderer consumption path"
   echo "  RR_BUNDLE_IDENTITY_MISMATCH — target mismatch partially covered by N4 path"
