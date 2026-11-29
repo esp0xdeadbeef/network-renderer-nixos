@@ -67,12 +67,24 @@ let
 
   sanitizeName = value: builtins.replaceStrings [ "/" ":" "." "@" ] [ "-" "-" "-" "-" ] value;
 
+  policyTableIdFor =
+    logicalName:
+    let
+      allocation = interfaces.${logicalName}.policyRoutingAllocation or null;
+    in
+    if builtins.isAttrs allocation && builtins.isInt (allocation.tableId or null) then
+      allocation.tableId
+    else
+      null;
+
   serviceFor =
     logicalName:
     let
       ifaceName = ifaceNameFor logicalName;
       client = dhcpClientFor logicalName;
       unit = "s88-udhcpc-${sanitizeName logicalName}";
+
+      policyTableId = policyTableIdFor logicalName;
       udhcpcScript = pkgs.writeShellScript "s88-udhcpc-script" ''
         set -euo pipefail
         case "$1" in
@@ -82,6 +94,12 @@ let
             fi
             if [ -n "''${router:-}" ]; then
               ip route add default via "''${router%% *}" dev "$interface" 2>/dev/null || true
+              ${
+                if policyTableId == null then
+                  "# no policy table for this interface: main is the only table"
+                else
+                  ''ip route replace default via "''${router%% *}" dev "$interface" table ${toString policyTableId} 2>/dev/null || true''
+              }
             fi
             if [ -n "''${dns:-}" ]; then
               : > /run/wan-dns.conf
