@@ -490,14 +490,23 @@ else
             while [ "$attempt" -lt 60 ]; do
               : > "$out"
               for forwarder in ${lib.concatStringsSep " " (map lib.escapeShellArg forwarders)}; do
-                ip -o route get "$forwarder" 2>/dev/null \
-                  | sed -n 's/.* src \([0-9a-fA-F:.]*\).*/outgoing-interface: \1/p' >> "$out" || true
+
+
+
+                ${pkgs.iproute2}/bin/ip -o route get "$forwarder" 2>/dev/null \
+                  | ${pkgs.gnused}/bin/sed -n 's/.* src \([0-9a-fA-F:.]*\).*/outgoing-interface: \1/p' >> "$out" || true
               done
               [ -s "$out" ] && break
               attempt=$((attempt + 1))
               sleep 1
             done
             ${pkgs.coreutils}/bin/cat "$out" >&2 || true
+            if [ ! -s "$out" ]; then
+              ${pkgs.coreutils}/bin/echo "dns-outgoing-source-from-route: no source; routes follow" >&2
+              for forwarder in ${lib.concatStringsSep " " (map lib.escapeShellArg forwarders)}; do
+                ${pkgs.iproute2}/bin/ip route get "$forwarder" >&2 2>&1 || true
+              done
+            fi
           ''}
         ''}
 
