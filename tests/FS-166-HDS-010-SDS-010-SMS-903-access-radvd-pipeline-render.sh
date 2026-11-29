@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# GAMP-ID: RTM-GUARD-NIXOS-FS-166-HDS-010-SDS-010-SMS-903-ACCESS-RADVD-PIPELINE-RENDER-001
 # GAMP-SCOPE: software-integration-test
 set -euo pipefail
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# GAMP-ID: RTM-GUARD-NIXOS-FS-310-HDS-010-SDS-010-SMS-130-S88-AUTHORITY-NOT-DERIVED-001
 # GAMP-SCOPE: repository architecture conformance guard; not SMT acceptance
 # evidence -- no SMS row exists yet (see TRACE NOTE).
 #
