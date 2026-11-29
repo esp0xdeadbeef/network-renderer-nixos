@@ -317,6 +317,10 @@ let
     (preambleEntry 1 "base-ct-established" "ct state established,related accept")
   ];
 
+  outputPreamble = [
+    (preambleEntry 0 "base-ct-established" "ct state established,related accept")
+  ];
+
   forwardPreamble = [
     (preambleEntry 0 "base-ct-invalid" "ct state invalid drop")
     (preambleEntry 1 "base-ct-established" "ct state established,related accept")
@@ -414,7 +418,9 @@ let
 
   taggedForward = ruleTag.assignChain "fw-fwd" (forwardPreamble ++ forwardEntries);
   taggedInput = ruleTag.assignChain "fw-in" (inputPreamble ++ rawRuleEntries "in-raw" inputRules);
-  taggedOutput = ruleTag.assignChain "fw-out" (rawRuleEntries "out-raw" outputRules);
+  taggedOutput = ruleTag.assignChain "fw-out" (
+    outputPreamble ++ rawRuleEntries "out-raw" outputRules
+  );
 
   manifest =
     ruleTag.manifestOf "fw-fwd" taggedForward
