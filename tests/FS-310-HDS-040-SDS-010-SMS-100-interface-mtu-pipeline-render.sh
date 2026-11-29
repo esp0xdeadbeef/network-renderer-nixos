@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# GAMP-ID: FS-310-HDS-040-SDS-010-SMS-100
 # GAMP-SCOPE: software-integration-test
 set -euo pipefail
 
