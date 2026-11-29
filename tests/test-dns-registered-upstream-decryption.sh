@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# GAMP-ID: FS-540-HDS-010-SDS-010-SMS-025
 # CI entry point for the FS-540-HDS-010-SDS-010-SMS-035 registered-upstream
 # decryption case.
 #

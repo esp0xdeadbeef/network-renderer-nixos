@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# GAMP-ID: FS-800-HDS-010-SDS-020-SMS-040
 # GAMP-SCOPE: software-integration-test
 set -euo pipefail
 
@@ -8,14 +7,42 @@ source "${repo_root}/tests/lib/test-common.sh"
 
 example_dir="$(flake_input_path network-labs)/examples/single-wan"
 intent_path="${example_dir}/intent.nix"
-inventory_path="${example_dir}/inventory-nixos.nix"
+inventory_source="${example_dir}/inventory-nixos.nix"
 
+tmp_dir="$(mktemp -d)"
 result_json="$(mktemp)"
 eval_stderr="$(mktemp)"
-trap 'rm -f "${result_json}" "${eval_stderr}"' EXIT
+trap 'rm -rf "${tmp_dir}"; rm -f "${result_json}" "${eval_stderr}"' EXIT
+
+inventory_path="${tmp_dir}/inventory.nix"
+cat > "${inventory_path}" <<EOF
+let
+  base = import ${inventory_source};
+  nodeName = "esp0xdeadbeef-site-a-s-router-access-client";
+  node = base.realization.nodes.\${nodeName};
+in
+base // {
+  realization = base.realization // {
+    nodes = base.realization.nodes // {
+      \${nodeName} = node // {
+        advertisements = node.advertisements // {
+          ipv6Ra = {
+            tenant-client = node.advertisements.ipv6Ra.tenant-client // {
+              managed = true;
+              otherConfig = true;
+              onLink = false;
+              autonomous = false;
+            };
+          };
+        };
+      };
+    };
+  };
+}
+EOF
 
 nix_eval_json_or_fail \
-  access-radvd-pipeline-render \
+  access-slaac-pipeline-render \
   "${result_json}" \
   "${eval_stderr}" \
   env REPO_ROOT="${repo_root}" INTENT_PATH="${intent_path}" INVENTORY_PATH="${inventory_path}" \
@@ -42,17 +69,17 @@ nix_eval_json_or_fail \
           modules = [ container.config ];
         };
         services = evaluated.config.systemd.services;
+        script = builtins.readFile services."radvd-generate-tenant-client".serviceConfig.ExecStart;
         checks = {
-          cpm_has_explicit_ra = cpmRa.interface == "tenant-client";
-          cpm_preserves_ra_prefix = cpmRa.prefixes == [ "fd42:dead:beef:20::/64" ];
-          cpm_preserves_ra_rdnss = cpmRa.rdnss == [ "fd42:dead:beef:20:0:0:0:1" ];
-          renderer_emits_generator = services ? "radvd-generate-tenant-client";
-          renderer_emits_service = services ? "radvd-tenant-client";
-          renderer_uses_radvd =
-            builtins.match ".*radvd.*"
-              (builtins.toString services."radvd-tenant-client".serviceConfig.ExecStart) != null;
-          renderer_wires_generator =
-            builtins.elem "radvd-generate-tenant-client.service" services."radvd-tenant-client".requires;
+          cpm_preserves_managed_flag = cpmRa.managed == true;
+          cpm_preserves_other_config_flag = cpmRa.otherConfig == true;
+          cpm_preserves_on_link_flag = cpmRa.onLink == false;
+          cpm_preserves_autonomous_flag = cpmRa.autonomous == false;
+          renderer_emits_radvd_service = services ? "radvd-tenant-client";
+          renderer_projects_managed_flag = builtins.match ".*AdvManagedFlag on;.*" script != null;
+          renderer_projects_other_config_flag = builtins.match ".*AdvOtherConfigFlag on;.*" script != null;
+          renderer_projects_on_link_flag = builtins.match ".*AdvOnLink off;.*" script != null;
+          renderer_projects_autonomous_flag = builtins.match ".*AdvAutonomous off;.*" script != null;
         };
       in
       {
@@ -62,6 +89,6 @@ nix_eval_json_or_fail \
       }
     '
 
-assert_json_checks_ok access-radvd-pipeline-render "${result_json}"
+assert_json_checks_ok access-slaac-pipeline-render "${result_json}"
 
-echo "PASS access-radvd-pipeline-render"
+echo "PASS access-slaac-pipeline-render"
