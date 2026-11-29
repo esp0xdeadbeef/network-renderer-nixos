@@ -1,0 +1,487 @@
+{ lib }:
+
+{
+  tableName ? "router",
+  inputPolicy ? "drop",
+  outputPolicy ? "drop",
+  forwardPolicy ? "drop",
+  forwardPairs ? [ ],
+  forwardRules ? [ ],
+  inputRules ? [ ],
+  outputRules ? [ ],
+  natInterfaces ? [ ],
+  nat4SourcePrefixes ? [ ],
+  nat6Interfaces ? [ ],
+  nat6SourcePrefixes ? [ ],
+  natPreroutingRules4 ? [ ],
+  natPreroutingRules6 ? [ ],
+  natPostroutingRules4 ? [ ],
+  natPostroutingRules6 ? [ ],
+  clampMssInterfaces ? [ ],
+  clampMssMtuByName ? { },
+
+  emit ? "ruleset",
+}:
+
+let
+  asList =
+    value:
+    if value == null then
+      [ ]
+    else if builtins.isList value then
+      value
+    else
+      [ value ];
+
+  sortedStrings =
+    values:
+    lib.sort builtins.lessThan (
+      lib.unique (lib.filter (value: builtins.isString value && value != "") (asList values))
+    );
+
+  nftCommentLimit = 128;
+
+  ruleTag = import ./rule-tag.nix { inherit lib; };
+
+  inherit (ruleTag) escapeComment;
+
+  preambleEntry = _index: id: text: {
+    inherit id text;
+  };
+
+  splitComment =
+    rule:
+    let
+      parts = builtins.split " comment \"" rule;
+    in
+    if builtins.length parts <= 1 then
+      {
+        text = rule;
+        label = null;
+      }
+    else
+      {
+        text = builtins.head parts;
+        label = builtins.substring 0 (builtins.stringLength (builtins.elemAt parts 2) - 1) (
+          builtins.elemAt parts 2
+        );
+      };
+
+  stripComment = rule: (splitComment rule).text;
+
+  pairRuleId =
+    pair: fallbackText:
+    if builtins.isAttrs pair && pair ? id && builtins.isString pair.id && pair.id != "" then
+      pair.id
+    else if builtins.isAttrs pair && pair ? name && builtins.isString pair.name && pair.name != "" then
+      pair.name
+    else if
+      builtins.isAttrs pair && pair ? comment && builtins.isString pair.comment && pair.comment != ""
+    then
+      pair.comment
+    else
+      "anon-${ruleTag.shortHash fallbackText}";
+
+  renderIfExpr =
+    ifaces:
+    let
+      names = sortedStrings ifaces;
+    in
+    if names == [ ] then
+      abort "s88/ControlModule/firewall/emission/render-ruleset.nix: empty interface expression"
+    else if builtins.length names == 1 then
+      "\"${builtins.head names}\""
+    else
+      "{ ${builtins.concatStringsSep ", " (map (name: "\"${name}\"") names)} }";
+
+  renderValueExpr =
+    values:
+    let
+      names = sortedStrings values;
+    in
+    if names == [ ] then
+      abort "s88/ControlModule/firewall/emission/render-ruleset.nix: empty value expression"
+    else if builtins.length names == 1 then
+      builtins.head names
+    else
+      "{ ${builtins.concatStringsSep ", " names} }";
+
+  attrOr =
+    name: fallback: attrs:
+    if builtins.isAttrs attrs && builtins.hasAttr name attrs then attrs.${name} else fallback;
+
+  sourcePrefixMatch =
+    value:
+    let
+      prefix = if builtins.isString value then value else value.prefix or "";
+      family =
+        if builtins.isAttrs value && (value.family or null) == 6 then
+          6
+        else if builtins.isString prefix && lib.hasInfix ":" prefix then
+          6
+        else
+          4;
+    in
+    if !(builtins.isString prefix) || prefix == "" then
+      null
+    else if family == 6 then
+      "ip6 saddr ${prefix}"
+    else
+      "ip saddr ${prefix}";
+
+  sourcePrefixMatches =
+    pair:
+    lib.filter (value: value != null) (map sourcePrefixMatch (asList (pair.sourcePrefixes or [ ])));
+
+  destinationPrefixMatch =
+    value:
+    let
+      prefix = if builtins.isString value then value else value.prefix or "";
+      family =
+        if builtins.isAttrs value && (value.family or null) == 6 then
+          6
+        else if builtins.isString prefix && lib.hasInfix ":" prefix then
+          6
+        else
+          4;
+    in
+    if !(builtins.isString prefix) || prefix == "" then
+      null
+    else if family == 6 then
+      "ip6 daddr ${prefix}"
+    else
+      "ip daddr ${prefix}";
+
+  destinationPrefixMatches =
+    pair:
+    let
+      static = lib.filter (value: value != null) (
+        map destinationPrefixMatch (asList (pair.destinationPrefixes or [ ]))
+      );
+      runtime = asList (pair.destinationRuntimeAddresses or [ ]);
+      validRuntime =
+        builtins.length runtime == 1
+        && builtins.isAttrs (builtins.head runtime)
+        && ((builtins.head runtime).sourceClass or null) == "protected"
+        && builtins.isString ((builtins.head runtime).sourceFile or null)
+        && lib.hasPrefix "/run/secrets/" (builtins.head runtime).sourceFile
+        && ((builtins.head runtime).targetPrefixLength or null) == 128;
+    in
+    if runtime == [ ] then
+      static
+    else if static != [ ] || !validRuntime then
+      throw "FS-230-HDS-010-SDS-010-SMS-040: runtime IPv6 destination must be one protected /128 source with no static destination"
+    else
+
+      [ "ip6 daddr ::/128" ];
+
+  renderRawMatch =
+    match:
+    let
+      family = if builtins.isString (match.family or null) then match.family else "any";
+      proto = if builtins.isString (match.proto or null) then match.proto else null;
+      dports = lib.filter builtins.isInt (asList (match.dports or [ ]));
+      familyPrefix =
+        if family == "ipv4" then
+          "meta nfproto ipv4 "
+        else if family == "ipv6" then
+          "meta nfproto ipv6 "
+        else
+          "";
+      portExpr =
+        if
+          dports == [ ]
+          || !(builtins.elem proto [
+            "tcp"
+            "udp"
+          ])
+        then
+          ""
+        else
+          " ${proto} dport { ${builtins.concatStringsSep ", " (map builtins.toString dports)} }";
+    in
+    if proto == null || proto == "any" then
+      [ familyPrefix ]
+    else if proto == "icmp" then
+      if family == "ipv6" then
+        [ "meta nfproto ipv6 ip6 nexthdr ipv6-icmp" ]
+      else
+        [ "${familyPrefix}ip protocol icmp" ]
+    else if proto == "icmpv6" || proto == "icmp6" then
+      [ "meta nfproto ipv6 ip6 nexthdr ipv6-icmp" ]
+    else
+      [ "${familyPrefix}meta l4proto ${proto}${portExpr}" ];
+
+  combineMatches =
+    left: right:
+    if left == [ ] then
+      right
+    else if right == [ ] then
+      left
+    else
+      lib.concatMap (
+        leftMatch:
+        map (
+          rightMatch:
+          if leftMatch == "" then
+            rightMatch
+          else if rightMatch == "" then
+            leftMatch
+          else
+            "${leftMatch} ${rightMatch}"
+        ) right
+      ) left;
+
+  renderPairRules =
+    pair:
+    let
+      inIfs =
+        let
+          fromIn = attrOr "in" null pair;
+        in
+        if fromIn != null then fromIn else attrOr "iifname" null pair;
+
+      outIfs =
+        let
+          fromOut = attrOr "out" null pair;
+        in
+        if fromOut != null then fromOut else attrOr "oifname" null pair;
+
+      rawAction = if pair ? action && builtins.isString pair.action then pair.action else "drop";
+      action = if rawAction == "allow" || rawAction == "accept" then "accept" else "drop";
+
+      customMatches =
+        if pair ? match && builtins.isString pair.match && pair.match != "" then [ pair.match ] else [ "" ];
+
+      connectionStateExpr =
+        if
+          pair ? connectionState && builtins.isString pair.connectionState && pair.connectionState != ""
+        then
+          " ct state ${pair.connectionState}"
+        else
+          "";
+
+      sourceMatches = sourcePrefixMatches pair;
+      destinationMatches = destinationPrefixMatches pair;
+      rawMatches =
+        if pair ? matches && builtins.isList pair.matches && pair.matches != [ ] then
+          lib.concatMap renderRawMatch (lib.filter builtins.isAttrs pair.matches)
+        else
+          [ "" ];
+
+      matchExprs = combineMatches (combineMatches (combineMatches customMatches sourceMatches) destinationMatches) rawMatches;
+
+      label = if pair ? comment && builtins.isString pair.comment then pair.comment else null;
+
+      ruleText =
+        matchPart:
+        "iifname ${renderIfExpr inIfs} oifname ${renderIfExpr outIfs}${
+          lib.optionalString (matchPart != "") " ${matchPart}"
+        }${connectionStateExpr} ${action}";
+    in
+    map (
+      matchPart:
+      let
+        text = ruleText matchPart;
+      in
+      {
+
+        id = pairRuleId pair text;
+        inherit label;
+        inherit text;
+      }
+    ) matchExprs;
+
+  labelOfRaw = rule: (splitComment rule).label;
+
+  rawRuleEntries =
+    scopePrefix: rules:
+    map (
+      rule:
+      let
+        text = stripComment rule;
+        label = labelOfRaw rule;
+      in
+      {
+        id = "${scopePrefix}-${ruleTag.shortHash text}";
+        inherit text;
+        label = if builtins.isString label && label != "" then label else null;
+      }
+    ) (lib.filter (rule: builtins.isString rule && rule != "") rules);
+
+  forwardEntries =
+    (lib.concatMap renderPairRules forwardPairs) ++ (rawRuleEntries "fwd-raw" forwardRules);
+
+  inputPreamble = [
+    (preambleEntry 0 "base-lo-accept" ''iifname "lo" accept'')
+    (preambleEntry 1 "base-ct-established" "ct state established,related accept")
+  ];
+
+  forwardPreamble = [
+    (preambleEntry 0 "base-ct-invalid" "ct state invalid drop")
+    (preambleEntry 1 "base-ct-established" "ct state established,related accept")
+  ];
+
+  renderChainRules =
+    rules:
+    if rules == [ ] then
+      ""
+    else
+      "${builtins.concatStringsSep "\n" (map (rule: "    ${rule}") rules)}\n";
+
+  natIfs4 = sortedStrings natInterfaces;
+  nat4Sources = sortedStrings nat4SourcePrefixes;
+  natIfs6 = sortedStrings nat6Interfaces;
+  nat6Sources = sortedStrings nat6SourcePrefixes;
+
+  masqueradeEntry =
+    ifs: sources: familyExpr:
+    if ifs == [ ] then
+      [ ]
+    else
+      [
+        {
+          id = "nat-masquerade-${familyExpr}";
+          text = "oifname ${renderIfExpr ifs}${
+            lib.optionalString (sources != [ ]) " ${familyExpr} saddr ${renderValueExpr sources}"
+          } masquerade";
+        }
+      ];
+
+  taggedInputRules = taggedInput;
+  taggedOutputRules = taggedOutput;
+  renderedInputRules = map (rule: rule.line) taggedInputRules;
+  renderedForwardRules = map (rule: rule.line) taggedForward;
+  renderedOutputRules = map (rule: rule.line) taggedOutputRules;
+  taggedPrerouting4 = ruleTag.assignChain "nat-pre4" (rawRuleEntries "natpre4" natPreroutingRules4);
+  taggedPrerouting6 = ruleTag.assignChain "nat-pre6" (rawRuleEntries "natpre6" natPreroutingRules6);
+  taggedPostrouting4 = ruleTag.assignChain "nat-post4" (
+    masqueradeEntry natIfs4 nat4Sources "ip" ++ rawRuleEntries "natpost4" natPostroutingRules4
+  );
+  taggedPostrouting6 = ruleTag.assignChain "nat-post6" (
+    masqueradeEntry natIfs6 nat6Sources "ip6" ++ rawRuleEntries "natpost6" natPostroutingRules6
+  );
+  prerouting4 = map (rule: rule.line) taggedPrerouting4;
+  prerouting6 = map (rule: rule.line) taggedPrerouting6;
+  postrouting4 = map (rule: rule.line) taggedPostrouting4;
+  postrouting6 = map (rule: rule.line) taggedPostrouting6;
+  clampIfs = sortedStrings clampMssInterfaces;
+
+  clampMtuFor =
+    ifName:
+    let
+      mtu = clampMssMtuByName.${ifName} or null;
+    in
+    if builtins.isInt mtu && mtu > 0 then mtu else null;
+
+  clampEntriesFor =
+    ifName:
+    let
+      mtu = clampMtuFor ifName;
+    in
+    if mtu == null then
+      [
+        {
+          id = "mangle-clamp-ingress-${ifName}";
+          text = ''iifname "${ifName}" tcp flags syn tcp option maxseg size set rt mtu'';
+        }
+      ]
+    else
+      [
+        {
+          id = "mangle-clamp-ingress-${ifName}-ipv4";
+          text = ''iifname "${ifName}" meta nfproto ipv4 tcp flags syn tcp option maxseg size set ${
+            toString (lib.max 0 (mtu - 40))
+          }'';
+        }
+        {
+          id = "mangle-clamp-ingress-${ifName}-ipv6";
+          text = ''iifname "${ifName}" meta nfproto ipv6 tcp flags syn tcp option maxseg size set ${
+            toString (lib.max 0 (mtu - 60))
+          }'';
+        }
+      ];
+
+  mangleEntries = [
+    {
+      id = "mangle-clamp-egress";
+      text = "oifname ${renderIfExpr clampIfs} tcp flags syn tcp option maxseg size set rt mtu";
+    }
+  ]
+  ++ lib.concatMap clampEntriesFor clampIfs;
+
+  taggedMangle = ruleTag.assignChain "mangle" mangleEntries;
+
+  taggedForward = ruleTag.assignChain "fw-fwd" (forwardPreamble ++ forwardEntries);
+  taggedInput = ruleTag.assignChain "fw-in" (inputPreamble ++ rawRuleEntries "in-raw" inputRules);
+  taggedOutput = ruleTag.assignChain "fw-out" (rawRuleEntries "out-raw" outputRules);
+
+  manifest =
+    ruleTag.manifestOf "fw-fwd" taggedForward
+    ++ ruleTag.manifestOf "fw-in" taggedInput
+    ++ ruleTag.manifestOf "fw-out" taggedOutput
+    ++ ruleTag.manifestOf "nat-pre4" taggedPrerouting4
+    ++ ruleTag.manifestOf "nat-pre6" taggedPrerouting6
+    ++ ruleTag.manifestOf "nat-post4" taggedPostrouting4
+    ++ ruleTag.manifestOf "nat-post6" taggedPostrouting6
+    ++ ruleTag.manifestOf "mangle" taggedMangle;
+  ruleset = ''
+      table inet ${tableName} {
+        chain input {
+          type filter hook input priority filter; policy ${inputPolicy};
+    ${renderChainRules renderedInputRules}  }
+
+        chain forward {
+          type filter hook forward priority filter; policy ${forwardPolicy};
+    ${renderChainRules renderedForwardRules}  }
+
+        chain output {
+          type filter hook output priority filter; policy ${outputPolicy};
+    ${renderChainRules renderedOutputRules}  }
+      }
+  ''
+  + lib.optionalString (natIfs4 != [ ] || prerouting4 != [ ] || postrouting4 != [ ]) ''
+
+      table ip nat {
+        chain prerouting {
+          type nat hook prerouting priority -100; policy accept;
+      ${renderChainRules prerouting4}  }
+
+    ${lib.optionalString (natIfs4 != [ ] || postrouting4 != [ ]) ''
+          chain postrouting {
+            type nat hook postrouting priority 100; policy accept;
+      ${renderChainRules postrouting4}  }
+    ''}
+      }
+  ''
+  + lib.optionalString (natIfs6 != [ ] || prerouting6 != [ ] || postrouting6 != [ ]) ''
+
+      table ip6 nat {
+        chain prerouting {
+          type nat hook prerouting priority -100; policy accept;
+      ${renderChainRules prerouting6}  }
+
+    ${lib.optionalString (natIfs6 != [ ] || postrouting6 != [ ]) ''
+          chain postrouting {
+            type nat hook postrouting priority 100; policy accept;
+      ${renderChainRules postrouting6}  }
+    ''}
+      }
+  ''
+  + lib.optionalString (clampIfs != [ ]) ''
+
+        table inet mangle {
+          chain forward {
+            type filter hook forward priority mangle; policy accept;
+    ${renderChainRules (map (rule: rule.line) taggedMangle)}      }
+        }
+  '';
+in
+if emit == "ruleset" then
+  ruleset
+else if emit == "manifest" then
+  manifest
+else if emit == "both" then
+  { inherit ruleset manifest; }
+else
+  throw "s88/ControlModule/firewall/emission/render-ruleset.nix: unknown emit mode '${emit}'"

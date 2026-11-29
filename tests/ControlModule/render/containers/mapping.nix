@@ -1,0 +1,6 @@
+{
+  lib,
+  model,
+}:
+
+model

@@ -104,10 +104,10 @@ deleting it turns that test green and is the proof the deletion happened.
 ### 4. Then the tests
 
 15 files touch this surface (ranked by `Table` references):
-`FS-540-SMS-040` (58), `FS-380-SMS-050` (25), `FS-320-SMS-030` (23),
-`FS-540-SMS-020` (21), `FS-380-SMS-120` (19+15), `FS-310-SMS-130` (11),
+`FS-540-HDS-010-SDS-010-SMS-040` (58), `FS-380-HDS-020-SDS-010-SMS-050` (25), `FS-320-SMS-030` (23),
+`FS-540-HDS-010-SDS-010-SMS-020` (21), `FS-380-HDS-020-SDS-010-SMS-120` (19+15), `FS-310-HDS-010-SDS-010-SMS-130` (11),
 `test-upstream-selector-core-main-routes` (8), `test-transit-endpoint-return-routes` (8),
-`FS-310-SMS-060` (7), `FS-370-SMS-120`, `FS-270-SMS-020`, `FS-800-*` (3 each).
+`FS-310-HDS-020-SDS-010-SMS-060` (7), `FS-370-HDS-010-SDS-010-SMS-120`, `FS-270-HDS-010-SDS-010-SMS-020`, `FS-800-*` (3 each).
 
 Each must be re-read to decide whether it asserts the model (keep) or the
 pipeline (rewrite). Two are already known:
@@ -126,7 +126,7 @@ pipeline (rewrite). Two are already known:
 - target scoping needs no parsing (`canonicalRuntimeTargets`);
 - the emission is 20 lines and produces exactly the model's routes;
 - `routeOutputInterface` alone accounts for 160 of 2,117, and removing it breaks
-  `FS-540-SMS-040` -- so no partial deletion is a net win.
+  `FS-540-HDS-010-SDS-010-SMS-040` -- so no partial deletion is a net win.
 
 ## What has been disproven, so it is not retried
 

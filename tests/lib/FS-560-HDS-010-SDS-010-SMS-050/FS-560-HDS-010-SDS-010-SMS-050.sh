@@ -102,7 +102,7 @@ if ! rendered="$({ REPO_ROOT="${repo_root}" nix eval --impure --json --expr '
     # attribute that owns the conflict diagnostic, so the assertion tests the
     # rejection it names instead of deepSeq-ing the entire systemd surface.
 
-    # FS-560-SMS-050: "Materialize every protected publication namespace as a local
+    # FS-560-HDS-010-SDS-010-SMS-050: "Materialize every protected publication namespace as a local
     # authoritative boundary." A namespace that is ALREADY a static local zone is
     # exactly that boundary, so publishing protected names into it is the required
     # state, not a conflict. The neon site renders lan. as both a static local zone

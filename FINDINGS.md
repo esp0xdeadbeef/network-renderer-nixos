@@ -601,7 +601,7 @@ reading goes.
 | 3 | de-dupe by own table | SMS-060 green, then DMZ routes missing (masking exposed) |
 | 4 | stamp source allocation in raw-routes | no effect: stamping is not installing |
 | 5-6 | tableForOutputIfName -> output allocation | no effect on the copies |
-| 7 | routeOutputInterface returns source | SMS-060 target green legitimately, FS-540-SMS-040 red |
+| 7 | routeOutputInterface returns source | SMS-060 target green legitimately, FS-540-HDS-010-SDS-010-SMS-040 red |
 | 8 | filter at final assembly | matched nothing: compared `ens6` with `10-ens6` |
 | 9 | same, prefix fixed | 109/363 match, but 12 tests red: tables differ |
 | 10 | rewrite Table from canonical | no effect at all |
@@ -703,7 +703,7 @@ output.
 **What still fails.** 11 tests, because the rewrite is unconditional wherever
 the model names a single table, and several of those cases are ones where the
 renderer's own table was correct for a reason the model does not express -- the
-hostile-lane returns (`FS-540-SMS-040`: `::/0` modelled on five interfaces,
+hostile-lane returns (`FS-540-HDS-010-SDS-010-SMS-040`: `::/0` modelled on five interfaces,
 where any single-table rule discards the rest), and the FS-800 contracts. An
 ambiguity guard (only rewrite when the model names exactly one table for the
 pair) reduced the damage but not to zero.
@@ -1066,7 +1066,7 @@ interfaces a route is even considered for.
 That settles the last open question about scope:
 
 - removing `routeOutputInterface` alone fixes 160 of 2,117 (7.6%) -- and it broke
-  `FS-540-SMS-040`, so it is not even a net improvement on its own;
+  `FS-540-HDS-010-SDS-010-SMS-040`, so it is not even a net improvement on its own;
 - the bulk of the defect is upstream of it, in the code that decides which lanes
   carry a route;
 - both are the same clause ("derive occurrence from interface topology"), and
@@ -1414,8 +1414,8 @@ question the last two attempts were circling.
 
 So the expansion is **the entire source of the duplicate rows** -- every one of
 the 121 disappears with it. And it is also **half the coverage**: 15 tests fail
-without it, across FS-180, FS-230, FS-270, FS-370, FS-380-SMS-050 and
-FS-380-SMS-120. Those are contracts with real routes behind them, not tests of the
+without it, across FS-180, FS-230, FS-270, FS-370, FS-380-HDS-020-SDS-010-SMS-050 and
+FS-380-HDS-020-SDS-010-SMS-120. Those are contracts with real routes behind them, not tests of the
 expansion itself.
 
 **That is why no filter and no deletion works, and it is now proven rather than
@@ -1434,7 +1434,7 @@ Three decisions inside one function. The evidence for which to change:
 
 | decision | evidence |
 | --- | --- |
-| `routeOutputInterface` peer match | FS-310-SMS-130's source scan now fails on it, by name |
+| `routeOutputInterface` peer match | FS-310-HDS-010-SDS-010-SMS-130's source scan now fails on it, by name |
 | `tableForOutputIfName` returning `tableId` for all outputs | 427 rendered vs 97 canonical for s-router-policy |
 | emitting every source's routes on every output | the 121 duplicates and the 82 that remained under the coarser key |
 
@@ -1793,12 +1793,12 @@ a contract whose route placement the model does not declare:
 | change | duplicate rows | suite | contract lost |
 | --- | --- | --- | --- |
 | committed (de7994 + 7ab2c5a) | 62 | 110 / 3 | transit return route |
-| + `tableForOutputIfName` -> output allocation | **40** | 109 / 4 | FS-540-SMS-040 `branch_hostile_sitec_dns_uses_overlay` |
+| + `tableForOutputIfName` -> output allocation | **40** | 109 / 4 | FS-540-HDS-010-SDS-010-SMS-040 `branch_hostile_sitec_dns_uses_overlay` |
 | + the above and no ownership rule | 121 | 111 / 2 | none |
 
 Measured for the second row's loss: `10.90.10.0/24` is declared for
 `policy-branch` t=1005 and `core-nebula` t=1002 on
-`espbranch-site-b-b-router-upstream-selector`, and FS-540-SMS-040 requires it in
+`espbranch-site-b-b-router-upstream-selector`, and FS-540-HDS-010-SDS-010-SMS-040 requires it in
 the hostile-EW table on `pol-hostile-ew`. The model does not declare that
 placement, exactly like the return route:
 
@@ -1827,7 +1827,7 @@ with a broken contract is not an improvement to the site.
 Attempt thirty-one went looking for the authority behind the two contested
 placements. Neither has one in published canonical content.
 
-**FS-540-SMS-040** needs `10.90.10.0/24` in table 1004 on `pol-hostile-ew` of
+**FS-540-HDS-010-SDS-010-SMS-040** needs `10.90.10.0/24` in table 1004 on `pol-hostile-ew` of
 `espbranch-site-b-b-router-upstream-selector`. What exists:
 
 ```
@@ -1950,7 +1950,7 @@ implementation:**
 | --- | --- | --- |
 | `canonicalRoutes` | model | one table per route |
 | `forwardingIntent` / `allowFrom` | model | which destinations may be reached, from where |
-| contracts (FS-540-SMS-040, transit returns) | tests | the same route also required in another table on another interface |
+| contracts (FS-540-HDS-010-SDS-010-SMS-040, transit returns) | tests | the same route also required in another table on another interface |
 | `canonicalSites.facts.domains` | model | which prefixes are modelled at all |
 
 No collection reconciles the third with the first, because the model never states
@@ -1985,7 +1985,7 @@ and the core still reaches 1.1.1.1 throughout. Suite state at the same time:
 **So the entire thread of work in this document -- the canonical emission, the
 peer-match deletion, the ownership rule, the 236 -> 62 duplicate reduction -- was
 measured with a metric that cannot see the failure it causes.** Every one of those
-changes makes `FS-310-SMS-060` better and the site worse.
+changes makes `FS-310-HDS-020-SDS-010-SMS-060` better and the site worse.
 
 ### Why
 
