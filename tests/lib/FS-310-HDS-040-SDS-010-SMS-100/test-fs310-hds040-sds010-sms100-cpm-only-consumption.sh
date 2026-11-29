@@ -18,7 +18,6 @@
 #   RR_RAW_CPM_INPUT — old direct-CPM API still accessible; gate not yet enforced
 #   RR_PLATFORM_BINDING_AUTHORITY — platform binding semantic authority gate pending
 #   RR_PEER_RENDERER_INPUT — no peer renderer output consumption path exists
-#   RR_CANONICAL_PATH_UNACCOUNTED — coverage tracking not yet in renderer
 #   RR_BUNDLE_IDENTITY_MISMATCH — target mismatch partially covered by N4 path
 set -euo pipefail
 
@@ -406,6 +405,72 @@ fi
 echo ""
 
 # ============================================================
+# N5 — RR_CANONICAL_PATH_UNACCOUNTED: required canonical meaning must not be
+# silently ignored, defaulted, or re-derived from the plain control-plane model.
+#
+# The SMS names this exact repair as forbidden: the raw-model names are "kept as
+# throwing attributes rather than deleted, because an absent attribute reads as a
+# typo and is repaired with `or { }`, which is the silent substitution this
+# module forbids". A renderer that falls back to `cpmEnvelope.canonical*`, or
+# that defaults a canonical collection to `{ }`, renders successfully while the
+# bundle is missing a published fact -- the renderer looks green and the loss is
+# invisible.
+# ============================================================
+echo "--- N5: canonical collections are never repaired from the CPM or defaulted"
+repair_sites="$(grep -rn 'cpmEnvelope\.canonical' "${src_dir}" 2>/dev/null || true)"
+if [[ -n "${repair_sites}" ]]; then
+  echo "  FAIL: renderer reconstructs canonical facts from the plain CPM:"
+  echo "${repair_sites}" | sed 's/^/    /'
+  all_checks_passed=false
+else
+  echo "  PASS: no cpmEnvelope.canonical* repair site (0)"
+fi
+default_sites="$(grep -rnE 'canonicalCollections\.[A-Za-z]+ or \{' "${src_dir}" 2>/dev/null || true)"
+if [[ -n "${default_sites}" ]]; then
+  echo "  FAIL: a canonical collection is defaulted instead of reported:"
+  echo "${default_sites}" | sed 's/^/    /'
+  all_checks_passed=false
+else
+  echo "  PASS: no canonical collection is defaulted to { } (0)"
+fi
+
+# Injection: a renderer given a degraded bundle (no canonicalSites) must refuse,
+# carrying this document ID, rather than falling back to the CPM and rendering.
+degraded_out="${tmp_dir}/degraded-canonical.txt"
+set +e
+REPO_ROOT="${repo_root}" nix eval --impure --raw --expr '
+  let
+    root = builtins.getEnv "REPO_ROOT";
+    flake = builtins.getFlake ("path:" + root);
+    lib = flake.inputs.nixpkgs.lib;
+    render = import (root + "/s88/ControlModule/firewall/lookup/communication-contract.nix");
+    result = render {
+      inherit lib;
+      cpm = { canonicalSites = { byEnterprise = { }; }; };
+      runtimeTarget = { };
+      canonicalCollections = { };
+    };
+  in
+    # Force the canonical fact: the returned view is lazy, so a bare attrset
+    # would evaluate without ever touching canonicalSites.
+    builtins.seq result.communicationContract "rendered"
+' >"${degraded_out}" 2>&1
+degraded_rc=$?
+set -e
+if [[ "${degraded_rc}" -eq 0 ]]; then
+  echo "  FAIL: a degraded bundle rendered instead of being refused"
+  sed 's/^/    /' "${degraded_out}"
+  all_checks_passed=false
+elif ! grep -q 'FS-310-HDS-040-SDS-010-SMS-100' "${degraded_out}"; then
+  echo "  FAIL: refusal does not carry the trace ID FS-310-HDS-040-SDS-010-SMS-100"
+  sed 's/^/    /' "${degraded_out}"
+  all_checks_passed=false
+else
+  echo "  PASS: degraded bundle refused with FS-310-HDS-040-SDS-010-SMS-100 (RR_CANONICAL_PATH_UNACCOUNTED)"
+fi
+echo ""
+
+# ============================================================
 # Report
 # ============================================================
 total_known=$((upstream_path_count + realization_node_count))
@@ -416,6 +481,7 @@ if [[ "${all_checks_passed}" == "true" ]]; then
   echo "  RR_RAW_UPSTREAM_INPUT: source scan ${total_known} known refs, ${new_violations} new violations"
   echo "  RR_RAW_UPSTREAM_INPUT: N1 (direct intent import) — detected + recovered"
   echo "  RR_RAW_UPSTREAM_INPUT: N2 (raw inventory walk) — detected + recovered"
+  echo "  RR_CANONICAL_PATH_UNACCOUNTED: N5 (degraded bundle) — repaired-from-CPM scan 0, defaulted-collection scan 0, refused with the trace ID"
   echo "  RR_BUNDLE_UNVALIDATED: N3 (unvalidated bundle) — NR_RENDERER_BUNDLE_UNVALIDATED rejected + R1 recovered"
   echo "  RR_PLATFORM_BINDING_INVALID: N4 (unvalidated binding) — NR_PLATFORM_BINDING_UNVALIDATED rejected + R2 recovered"
   echo ""
@@ -423,7 +489,6 @@ if [[ "${all_checks_passed}" == "true" ]]; then
   echo "  RR_RAW_CPM_INPUT — old direct-CPM API still accessible; gate pending"
   echo "  RR_PLATFORM_BINDING_AUTHORITY — binding semantic authority check pending"
   echo "  RR_PEER_RENDERER_INPUT — no peer renderer consumption path"
-  echo "  RR_CANONICAL_PATH_UNACCOUNTED — coverage tracking not in renderer"
   echo "  RR_BUNDLE_IDENTITY_MISMATCH — target mismatch partially covered by N4 path"
   exit 0
 else
