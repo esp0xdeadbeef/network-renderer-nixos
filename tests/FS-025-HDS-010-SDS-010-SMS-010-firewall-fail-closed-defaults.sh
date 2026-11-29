@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# GAMP-ID: FS-025-HDS-010-SDS-010-SMS-010
 # GAMP-SCOPE: construction-test
 #
 # Fail-closed defaults for the firewall emitter.
