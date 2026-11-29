@@ -20,10 +20,6 @@ let
 
   assignChain =
     scope: rules:
-    let
-      keyed = map (rule: rule // { _sortKey = "${rule.orderKey}\u0000${rule.text}"; }) rules;
-      sorted = lib.sort (left: right: builtins.lessThan left._sortKey right._sortKey) keyed;
-    in
     lib.imap0 (
       index: rule:
       let
@@ -46,7 +42,7 @@ let
         inherit comment;
         line = "${rule.text} comment \"${escapeComment comment}\"";
       }
-    ) sorted;
+    ) rules;
 
   manifestOf =
     scope: tagged:

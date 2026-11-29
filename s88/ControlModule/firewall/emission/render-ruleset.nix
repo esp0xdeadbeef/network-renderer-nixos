@@ -45,12 +45,9 @@ let
 
   inherit (ruleTag) escapeComment;
 
-  preambleEntry = index: id: text: {
+  preambleEntry = _index: id: text: {
     inherit id text;
-    orderKey = "!${toString index}-${id}";
   };
-
-  modelOrderKey = key: "~${key}";
 
   splitComment =
     rule:
@@ -291,7 +288,6 @@ let
 
         id = pairRuleId pair text;
         inherit label;
-        orderKey = modelOrderKey text;
         inherit text;
       }
     ) matchExprs;
@@ -308,7 +304,6 @@ let
       in
       {
         id = "${scopePrefix}-${ruleTag.shortHash text}";
-        orderKey = modelOrderKey text;
         inherit text;
         label = if builtins.isString label && label != "" then label else null;
       }
@@ -347,7 +342,6 @@ let
       [
         {
           id = "nat-masquerade-${familyExpr}";
-          orderKey = modelOrderKey "0000-nat-masquerade-${familyExpr}";
           text = "oifname ${renderIfExpr ifs}${
             lib.optionalString (sources != [ ]) " ${familyExpr} saddr ${renderValueExpr sources}"
           } masquerade";
@@ -408,18 +402,13 @@ let
         }
       ];
 
-  mangleEntries =
-    lib.imap0
-      (index: entry: entry // { orderKey = modelOrderKey "clamp-${toString index}-${entry.id}"; })
-      (
-        [
-          {
-            id = "mangle-clamp-egress";
-            text = "oifname ${renderIfExpr clampIfs} tcp flags syn tcp option maxseg size set rt mtu";
-          }
-        ]
-        ++ lib.concatMap clampEntriesFor clampIfs
-      );
+  mangleEntries = [
+    {
+      id = "mangle-clamp-egress";
+      text = "oifname ${renderIfExpr clampIfs} tcp flags syn tcp option maxseg size set rt mtu";
+    }
+  ]
+  ++ lib.concatMap clampEntriesFor clampIfs;
 
   taggedMangle = ruleTag.assignChain "mangle" mangleEntries;
 

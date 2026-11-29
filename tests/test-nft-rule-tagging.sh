@@ -124,6 +124,21 @@ result="$(
       # number means nothing across two runs.
       deterministic = render ((args [ ]) // { emit = "both"; }) == before;
 
+      orderProbeBlocks = render {
+        emit = "ruleset";
+        forwardPairs = [
+          { "in" = [ "eth0" ]; out = [ "eth1" ]; action = "deny"; match = "meta l4proto tcp tcp dport { 53 }"; comment = "deny-first"; }
+          { "in" = [ "eth0" ]; out = [ "eth1" ]; action = "allow"; match = "meta l4proto tcp"; comment = "allow-second"; }
+        ];
+      };
+      denyBeforeAllow =
+        let
+          lines = lib.splitString "\n" orderProbeBlocks;
+          denyAt = lib.lists.findFirstIndex (line: lib.hasInfix "deny-first" line) null lines;
+          allowAt = lib.lists.findFirstIndex (line: lib.hasInfix "allow-second" line) null lines;
+        in
+        denyAt != null && allowAt != null && denyAt < allowAt;
+
       duplicateFact = render { emit = "manifest"; forwardPairs = [ pairLabelled pairLabelled ]; };
       singleFact = render { emit = "manifest"; forwardPairs = [ pairLabelled ]; };
       duplicateRuleset = render { emit = "ruleset"; forwardPairs = [ pairLabelled pairLabelled ]; };
@@ -139,6 +154,7 @@ result="$(
       forwardCountOne = builtins.length (lib.filter (rule: rule.chain == "fw-fwd") singleFact);
       forwardCountDuplicate = builtins.length (lib.filter (rule: rule.chain == "fw-fwd") duplicateFact);
       duplicateLabelPreserved = lib.hasInfix "comment \"labelled-tcp\"" duplicateRuleset;
+      denyBeforeAllow = denyBeforeAllow;
     }
   '
 )" || fail "nix eval of the tagging probe failed"
@@ -177,7 +193,13 @@ fi
 [[ "$(get deterministic)" == "true" ]] \
   || fail "the same model rendered two different rulesets"
 
-# 5. The renderer does not deduplicate: that is NFM/CPM's job.
+# 5. The renderer does not reorder the chain. nft is first-match-wins, so the
+# order is policy; sorting by text or id can move a deny behind an accept the
+# model placed after it.
+[[ "$(get denyBeforeAllow)" == "true" ]] \
+  || fail "renderer reordered the chain: a deny the model listed first no longer precedes the allow"
+
+# 6. The renderer does not deduplicate: that is NFM/CPM's job.
 one="$(get forwardCountOne)"
 duplicate="$(get forwardCountDuplicate)"
 [[ "${duplicate}" -eq "$((one + 1))" ]] \
@@ -185,4 +207,4 @@ duplicate="$(get forwardCountDuplicate)"
 [[ "$(get duplicateLabelPreserved)" == "true" ]] \
   || fail "duplicate facts lost their label in the rendered ruleset"
 
-pass "nft-rule-tagging: every rule identified, ordinals are nft rule numbers, identity stable under insertion, no renderer-side deduplication"
+pass "nft-rule-tagging: every rule identified, ordinals are nft rule numbers, model order preserved, no renderer-side deduplication"
