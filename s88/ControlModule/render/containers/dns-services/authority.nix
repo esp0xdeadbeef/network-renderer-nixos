@@ -177,6 +177,13 @@ let
         )
         || (registeredUpstreams != [ ] && legacyForwarders == [ ] && namedCoreResolvers == [ ])
         || (dnsFile != null && legacyForwarders == [ ] && namedCoreResolvers == [ ])
+
+        || (
+          legacyForwarders != [ ]
+          && namedCoreResolvers == [ ]
+          && registeredUpstreams == [ ]
+          && dnsFile == null
+        )
       then
         true
       else
