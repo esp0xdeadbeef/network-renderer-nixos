@@ -161,7 +161,27 @@ if [[ -z "${TMPDIR:-}" || ! -d "${TMPDIR:-}" ]]; then
 fi
 
 tmp_dir="$(mktemp -d)"
-trap 'rm -rf "${tmp_dir}" ${suite_tmpdir:+"${suite_tmpdir}"}' EXIT
+# A SWEEP THAT IS INTERRUPTED MUST NOT DELETE THE SCRATCH ITS CHILDREN ARE USING.
+#
+# The suite directory is shared by every case (TMPDIR), and a case stages files under it
+# that `nix eval` later reads by absolute path. Removing it on the way out of an interrupted
+# run makes every still-running case fail with
+#
+#   error: path '.../.test-scratch/run.XXXXXXXX/tmp.YYYYY' does not exist
+#
+# which is what a 32-way sweep produced when its outer `timeout` fired: 27 failures, a
+# different set each run, each one a missing path under the suite directory. On a clean exit
+# the directory is still removed; on a signal it is left for the next run to reuse.
+_on_exit() {
+  local rc=$?
+  rm -rf "${tmp_dir}"
+  if (( rc == 0 )) || [[ -z "${suite_tmpdir}" ]]; then
+    rm -rf ${suite_tmpdir:+"${suite_tmpdir}"}
+  elif [[ -n "${suite_tmpdir}" ]]; then
+    printf 'kept %s (run did not exit cleanly)\n' "${suite_tmpdir}" >&2
+  fi
+}
+trap _on_exit EXIT
 
 declare -A pid_to_name=()
 declare -A pid_to_log=()
