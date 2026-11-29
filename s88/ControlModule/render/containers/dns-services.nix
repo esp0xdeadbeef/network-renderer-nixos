@@ -216,7 +216,12 @@ else
       policy:
       map (cidr: "${cidr} ${policy.action}") (lib.filter builtins.isString (policy.sourcePrefixes or [ ]))
     ) requesterPolicies;
-    accessControl = lib.unique ((map (cidr: "${cidr} allow") allowFrom) ++ requesterAccessControl);
+
+    accessControl = lib.unique (
+      (map (cidr: "${cidr} allow") allowFrom)
+      ++ (map (address: "${address} allow") listenAddresses)
+      ++ requesterAccessControl
+    );
     namespaceFallbackZoneSettings = map (
       decision: "${decision.namespace} static"
     ) namespaceFallbackDecisions;
