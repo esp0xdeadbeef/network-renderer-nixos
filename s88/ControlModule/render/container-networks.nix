@@ -626,17 +626,12 @@ let
 
       routeKey =
         route:
-        let
-          table = route.Table or 0;
-        in
-        if builtins.isInt table && table != 254 then
-          "${toString table}|${route.Destination or ""}|${toString (route.Metric or 0)}"
-        else
-          "${toString table}|${route.Destination or ""}|${toString (route.Metric or 0)}"
-          + "|${toString (route._s88PolicyOnly or false)}"
-          + "|${toString (route._s88IntentKind or "-")}"
-          + "|${toString (route.Gateway or "-")}"
-          + "|${toString (route.PreferredSource or "-")}";
+        "${toString (route.Table or 0)}|${route.Destination or ""}|${toString (route.Metric or 0)}"
+        + "|${toString (route._s88PolicyOnly or false)}"
+        + "|${toString (route._s88IntentKind or "-")}"
+
+        + "|${toString (route.Gateway or "-")}"
+        + "|${toString (route.PreferredSource or "-")}";
 
       isTable =
         value: builtins.isInt value || (builtins.isString value && builtins.match "[0-9]+" value != null);
