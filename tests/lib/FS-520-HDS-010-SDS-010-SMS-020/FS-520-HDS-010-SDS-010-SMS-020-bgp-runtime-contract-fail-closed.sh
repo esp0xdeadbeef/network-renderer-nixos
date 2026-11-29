@@ -1,0 +1,1 @@
+../shared/FS-480-HDS-010-SDS-010-SMS-040-bgp-runtime-contract-fail-closed.sh

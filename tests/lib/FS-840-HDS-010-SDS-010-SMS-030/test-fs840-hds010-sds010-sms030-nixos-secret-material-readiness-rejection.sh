@@ -1,1 +1,1 @@
-../shared/test-fs840-hds010-sds010-sms030-nixos-secret-material-readiness-rejection.sh
+FS-840-HDS-010-SDS-010-SMS-030.sh
