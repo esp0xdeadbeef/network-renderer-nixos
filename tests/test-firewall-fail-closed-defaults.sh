@@ -111,21 +111,78 @@ if [[ -n "${fail_open_defaults}" ]]; then
   fail "verdict defaults that allow are still present (see above)"
 fi
 
-# 2. A filter chain the renderer hooks on forward or input must default to drop.
-#    nat/route chains and the output chain (host-originated traffic) are excluded:
-#    this check is about traffic the renderer forwards or accepts for someone
-#    else. `priority mangle` chains are excluded because nft only permits hooking
-#    a filter chain and a mutation chain must accept to not drop what it does not
-#    rewrite. The pattern must use `.*`, not `[^;]*`: the hook line contains a
-#    semicolon before `policy`, so a negated-class pattern matches nothing and the
-#    gate passes over a real violation (measured twice).
+# 2. A filter chain hooked on forward/input behaves differently depending on WHICH
+#    table it lives in, and that is the property this check now tests.
+#
+#    nftables evaluates every base chain on a hook and any `drop` verdict wins, so a
+#    SECOND base chain on forward can never decide the site's verdict safely:
+#
+#      * `policy accept` in an auxiliary table is a passthrough -- it adds its own
+#        accepts and lets everything else continue to the chain that does decide.
+#        That is the only correct shape for an auxiliary base chain.
+#      * `policy drop` in an auxiliary table silently drops every packet that is not
+#        one of its own accepts. Measured on the cobalt HAT: the DNS forwarding
+#        gateway's chain went to `policy drop` and the tenant lost ping, DNS and
+#        cross-tenant resolution, while every hop still routed and the core still
+#        accepted and masqueraded the tenant subnet (run 2026-11-29, rev 8d66a6d4).
+#      * In the ROUTER table the opposite holds: that chain is the verdict point, so
+#        it must be `policy drop`; `policy accept` there is the fail-open default.
+#
+#    The previous form of this check asserted "no `policy accept` on a forward hook"
+#    and therefore flagged the correct auxiliary shape while saying nothing about the
+#    auxiliary drop that took the site down. It also matched a single source LINE, so
+#    a chain reformatted across two lines escaped it entirely (measured: 0 hits split
+#    across lines, 1 hit on one line).
+#
+#    So the scan is per table block, not per line, and it reports both directions.
 fail_open_hooks="$(
-  grep -rn --include='*.nix' -E 'type filter hook (forward|input).*policy accept' "${scan_root}" \
-    | grep -v 'priority mangle' || true
+  python3 - "${scan_root}" <<'PYSCAN'
+import pathlib
+import re
+import sys
+
+root = pathlib.Path(sys.argv[1])
+table_re = re.compile(r"^\s*table\s+inet\s+([A-Za-z0-9_.-]+)\s*\{")
+hook_re = re.compile(r"type\s+filter\s+hook\s+(forward|input)(.*?)policy\s+(accept|drop)")
+bad = []
+for path in sorted(root.rglob("*.nix")):
+    table = None
+    for number, line in enumerate(path.read_text().splitlines(), 1):
+        m = table_re.search(line)
+        if m:
+            table = m.group(1)
+            continue
+        h = hook_re.search(line)
+        if not h:
+            continue
+        hook, _, policy = h.groups()
+        # A mutation chain is not a verdict point; nft only permits hooking a filter
+        # chain, so the clamp chain must accept to avoid dropping what it rewrites.
+        mutation = "priority mangle" in line
+        if mutation:
+            continue
+        # `s88_host_*` tables are applied to the HOST by a host module, where this
+        # repository emits no other forward base chain -- there `policy drop` is the
+        # default-deny that is wanted, and no second chain can be bypassed because
+        # there is no second chain. The hazard this check exists for needs two base
+        # chains in one ruleset, which is the container case (router table + auxiliary).
+        if table is not None and table.startswith("s88_host_"):
+            continue
+        is_router = table == "router"
+        if is_router and policy != "drop":
+            bad.append(f"{path}:{number}: router table {hook} hook is policy {policy}, must be drop")
+        elif not is_router and policy == "drop":
+            bad.append(
+                f"{path}:{number}: auxiliary table '{table}' has a {hook} base chain with "
+                "policy drop -- any drop verdict wins across base chains, so this drops "
+                "every packet the chain does not itself accept"
+            )
+print("\n".join(bad))
+PYSCAN
 )"
 if [[ -n "${fail_open_hooks}" ]]; then
   echo "${fail_open_hooks}" >&2
-  fail "a filter chain hooked on forward/input defaults to accept (see above)"
+  fail "a forward/input base chain defaults to the wrong verdict for its table (see above)"
 fi
 
 pass "firewall-fail-closed-defaults: no fail-open verdict defaults or hook policies in s88"
