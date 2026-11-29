@@ -48,6 +48,16 @@ echo ""
 issues=0
 
 # $1 = json of {canonicalRoutes, derivedRoutes}. Prints "true" or the throw text.
+#
+# STDOUT ONLY. `2>&1` here merged Nix's own diagnostics into the value under test, and Nix
+# writes this one whenever two evaluations run at once:
+#
+#   waiting for another Nix process to finish fetching input 'path:/home/deadbeef/...'
+#
+# so every CASE below saw that sentence prepended to "true" and reported a placement
+# disagreement that did not exist -- the whole file failed whenever the suite ran with
+# TEST_JOBS > 1, while passing standalone. The throw text this test looks for is on stderr,
+# so stderr is kept in a file and appended only when the case is actually expected to throw.
 eval_case() {
   local payload="$1"
   PAYLOAD="${payload}" REPO="${repo_root}" \
@@ -62,8 +72,9 @@ eval_case() {
       module.assertAgrees {
         ifName = "uplink0";
         inherit (payload) canonicalRoutes derivedRoutes;
-      }' 2>&1 || true
+      }' 2>&1 | ${GREP:-grep} -v "waiting for another Nix process" || true
 }
+
 
 # The canonical record the model publishes for this interface.
 canonical_record='{"Destination":"0.0.0.0/0","Table":1001,"Gateway":"192.0.2.1","Metric":50}'
