@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Materialize one protected reservation identity set into runtime Kea + DNS.
 
-GAMP-ID: FS-970-HDS-010-SDS-010-SMS-010 / SMS-020 / SMS-040
+GAMP-ID: FS-970-HDS-010-SDS-010-SMS-010
+GAMP-ID: FS-970-HDS-010-SDS-010-SMS-020
+GAMP-ID: FS-970-HDS-010-SDS-010-SMS-040
 GAMP-SCOPE: software-module-construction
 
 Runtime counterpart of the SDS-010 "compose public assignment fields with a

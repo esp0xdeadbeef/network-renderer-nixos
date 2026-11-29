@@ -58,7 +58,8 @@ scan_root="${TRACE_ID_SCAN_ROOT:-${repo_root}}"
 mapfile -t files < <(
   find "${scan_root}" -type f \
     \( -name '*.nix' -o -name '*.md' -o -name '*.sh' -o -name '*.ts' -o -name '*.py' -o -name '*.yml' \) \
-    -not -path '*/.git/*' 2>/dev/null | LC_ALL=C sort
+    -not -path '*/.git/*' \
+    -not -path '*/.test-scratch/*' 2>/dev/null | LC_ALL=C sort
 )
 
 if ((${#files[@]} == 0)); then
@@ -119,10 +120,19 @@ for path in files:
 PY
 }
 
-# Exempt this file: it contains the forbidden forms as patterns.
+# Exempt this file: it contains the forbidden forms as patterns AND as the seeded
+# negative, whose whole point is to be malformed:
+#
+#   # owner: FS-350-HDS-010-SMS-050            <- seeded partial
+#
+# Comparing resolved paths missed it -- `readlink -f` on a list entry and on BASH_SOURCE do
+# not always agree (the runner sources the case, so BASH_SOURCE is the case path while the
+# scan list comes from `git ls-files`), and the file then reported its own fixtures as debt.
+# Comparing basenames cannot miss that way, and this repository has one file by this name.
 filtered=()
+self_base="$(basename "${self_path}")"
 for file in "${files[@]}"; do
-  [[ "$(readlink -f "${file}")" == "${self_path}" ]] && continue
+  [[ "$(basename "${file}")" == "${self_base}" ]] && continue
   filtered+=("${file}")
 done
 
