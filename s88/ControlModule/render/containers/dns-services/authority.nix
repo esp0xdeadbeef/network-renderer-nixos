@@ -235,12 +235,12 @@ let
       fail "DNS_LOCAL_ONLY_AUTHORITY_LEAK" "a provider requester policy is not a source-scoped allow or refuse_non_local action (FS-560-SMS-020)";
 
   rootForwarders =
-    if recursionMode == "forwarding" then
+    if recursionMode == "local-only" then
+      [ ]
+    else if recursionMode == "forwarding" && namedCoreAddresses != [ ] then
       namedCoreAddresses
-    else if recursionMode == null then
-      legacyForwarders
     else
-      [ ];
+      legacyForwarders;
 in
 builtins.seq _fatalWarnings (
   builtins.seq _modeContract (
