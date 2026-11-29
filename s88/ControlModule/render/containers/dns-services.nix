@@ -439,6 +439,19 @@ else
     };
 
     systemd.services.unbound = {
+      serviceConfig.ExecStartPre = lib.optional routeDerivedUpstreamSource (
+        pkgs.writeShellScript "dns-outgoing-source-from-route" ''
+          set -eu
+          out=/run/unbound/outgoing-interfaces.conf
+          mkdir -p "$(dirname "$out")"
+          : > "$out"
+          for forwarder in ${lib.concatStringsSep " " (map lib.escapeShellArg forwarders)}; do
+            ip -o route get "$forwarder" 2>/dev/null \
+              | sed -n 's/.* src \([0-9a-fA-F:.]*\).*/outgoing-interface: \1/p' >> "$out" || true
+          done
+          cat "$out"
+        ''
+      );
 
       wants = [
         "network-online.target"
@@ -447,8 +460,7 @@ else
       ++ protectedReservationGeneratorUnits
       ++ (lib.optional (dnsFile != null) "dns-provider-forwarders.service")
       ++ (lib.optional (dnsEgressPolicy != null) "dns-egress-routing.service")
-      ++ (lib.optional (outgoingInterfaces != [ ]) "dns-outgoing-interfaces.service")
-      ++ (lib.optional routeDerivedUpstreamSource "dns-outgoing-source-from-route.service");
+      ++ (lib.optional (outgoingInterfaces != [ ]) "dns-outgoing-interfaces.service");
       after = [
         "network-online.target"
         "nft-dns-dynamic.service"
@@ -515,34 +527,6 @@ else
         Type = "oneshot";
         RemainAfterExit = true;
         ExecStart = "${dnsOutgoingInterfaceMaterializer}/bin/dns-outgoing-interface-materializer /run/unbound/outgoing-interfaces.conf ${lib.concatStringsSep " " (map lib.escapeShellArg outgoingInterfaces)}";
-      };
-    };
-
-    systemd.services.dns-outgoing-source-from-route = lib.optionalAttrs routeDerivedUpstreamSource {
-      description = "Derive the DNS resolver's outbound source from the route to its upstream";
-      wantedBy = [ "multi-user.target" ];
-      wants = [ "network-online.target" ];
-      after = [ "network-online.target" ];
-      before = [ "unbound.service" ];
-      path = [
-        pkgs.iproute2
-        pkgs.coreutils
-        pkgs.gnused
-      ];
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        ExecStart = pkgs.writeShellScript "dns-outgoing-source-from-route" ''
-          set -eu
-          out=/run/unbound/outgoing-interfaces.conf
-          mkdir -p "$(dirname "$out")"
-          : > "$out"
-          for forwarder in ${lib.concatStringsSep " " (map lib.escapeShellArg forwarders)}; do
-            ip -o route get "$forwarder" 2>/dev/null \
-              | sed -n 's/.* src \([0-9a-fA-F:.]*\).*/outgoing-interface: \1/p' >> "$out" || true
-          done
-          cat "$out"
-        '';
       };
     };
 
