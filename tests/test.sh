@@ -268,6 +268,16 @@ for test_file in "${test_files[@]}"; do
   ${setsid_bin:+"${setsid_bin}"} timeout "${test_timeout_seconds}" bash -c '
     _common="$1"
     _test="$2"
+    # PER-CASE TMPDIR. Cases stage files under TMPDIR and `nix eval` reads them by absolute
+    # path; a shared directory let one case'"'"'s cleanup (or a signal trap) remove a file a
+    # sibling was still reading, which showed up across the whole sweep as
+    #
+    #   error: path ".../run.XXXXXXXX/tmp.YYYYYY" does not exist
+    #
+    # (17 of 18 failures in one 32-way run). With one directory per case, no case can touch
+    # another'"'"'s scratch, whatever its own trap does.
+    export TMPDIR="${TMPDIR:-/tmp}/case-$$"
+    mkdir -p "${TMPDIR}"
     _trace="$(basename "${_test}" .sh)"
     [[ -f "${_common}" ]] && source "${_common}"
     case "${_test}" in
