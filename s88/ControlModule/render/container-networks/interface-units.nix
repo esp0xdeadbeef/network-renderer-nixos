@@ -316,24 +316,77 @@ let
             lib.filter (isDiagnosticMainRoute iface) (policyRoutingByInterface.routes.${ifName} or [ ])
           );
 
-          installedDerivedRoutes = builtins.filter (
+          tableOwners = lib.filter (n: builtins.isInt n) (
+            map (
+              n:
+              let
+                allocation = interfaces.${n}.policyRoutingAllocation or null;
+              in
+              if builtins.isAttrs allocation then allocation.tableId or null else null
+            ) (builtins.attrNames interfaces)
+          );
+
+          ownAllocationTable =
+            let
+              own = interfaces.${ifName}.policyRoutingAllocation or null;
+            in
+            if builtins.isAttrs own then own.tableId or null else null;
+          relocatedInRoutes =
+            lib.filter
+              (
+                route:
+                let
+                  table =
+                    if builtins.isInt (route.Table or null) then
+                      route.Table
+                    else if builtins.isInt (route.table or null) then
+                      route.table
+                    else
+                      null;
+                in
+                table != null && table == ownAllocationTable
+              )
+              (
+                lib.concatLists (
+                  map (n: policyRoutingByInterface.routes.${n} or [ ]) (builtins.attrNames interfaces)
+                )
+              );
+          dropForeignTableRoute =
             route:
             let
-              dst = route.dst or route.Destination or null;
-              isHost = builtins.isString dst && (lib.hasSuffix "/32" dst || lib.hasSuffix "/128" dst);
+              table =
+                if builtins.isInt (route.Table or null) then
+                  route.Table
+                else if builtins.isInt (route.table or null) then
+                  route.table
+                else
+                  null;
+              own = interfaces.${ifName}.policyRoutingAllocation or null;
+              ownTable = if builtins.isAttrs own then own.tableId or null else null;
             in
-            !(dropDerivedDefault route)
-            && !(
-              isHost
-              && builtins.any (
-                other:
-                let
-                  od = other.dst or other.Destination or null;
-                in
-                builtins.isString od
-                && lib.hasInfix "/31" od
-                && lib.hasPrefix (builtins.head (lib.splitString "/" dst)) od
-              ) (fabricHostMainRoutes ++ serviceIngressMainRawRoutes)
+            table != null && builtins.elem table tableOwners && ownTable != table;
+
+          installedDerivedRoutes = builtins.filter (
+            route:
+            !(dropForeignTableRoute route)
+            && (
+              let
+                dst = route.dst or route.Destination or null;
+                isHost = builtins.isString dst && (lib.hasSuffix "/32" dst || lib.hasSuffix "/128" dst);
+              in
+              !(dropDerivedDefault route)
+              && !(
+                isHost
+                && builtins.any (
+                  other:
+                  let
+                    od = other.dst or other.Destination or null;
+                  in
+                  builtins.isString od
+                  && lib.hasInfix "/31" od
+                  && lib.hasPrefix (builtins.head (lib.splitString "/" dst)) od
+                ) (fabricHostMainRoutes ++ serviceIngressMainRawRoutes)
+              )
             )
           ) (dropDerivedCopies ifName (policyRoutingByInterface.routes.${ifName} or [ ]));
 
@@ -361,6 +414,7 @@ let
                 builtins.isInt (route.table or null) && !(builtins.isInt (route.Table or null))
               ) { Table = route.table; }
             ) installedDerivedRoutes)
+            ++ relocatedInRoutes
             ++ (canonicalPolicyRoutesByInterface.${ifName} or [ ]);
 
           _placementAgrees = placementAgreement.assertAgrees {
