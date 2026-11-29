@@ -93,3 +93,34 @@ get() {
   || fail "an explicitly configured accept policy was overridden"
 
 pass "firewall-fail-closed-defaults: unstated policies and actions resolve to drop, explicit verdicts still honoured"
+
+# --- static audit -----------------------------------------------------------
+# The dynamic probe above only covers render-ruleset.nix. The violation class is
+# wider than one file, so scan every emission source in the repository: a new
+# emitter, or a new default added to an old one, must not be able to ship
+# fail-open.
+scan_root="${repo_root}/s88"
+
+# 1. A verdict derived from absent input must not default to accept.
+fail_open_defaults="$(
+  grep -rn --include='*.nix' -E '(\?|or|else)[[:space:]]+"(accept|allow)"' "${scan_root}" \
+    | grep -v '/tests/' || true
+)"
+if [[ -n "${fail_open_defaults}" ]]; then
+  echo "${fail_open_defaults}" >&2
+  fail "verdict defaults that allow are still present (see above)"
+fi
+
+# 2. A filter chain the renderer hooks on forward or input must default to drop.
+#    nat/route/mangle chains and the output chain (host-originated traffic) are
+#    deliberately excluded: this check is about traffic the renderer forwards or
+#    accepts on behalf of someone else.
+fail_open_hooks="$(
+  grep -rn --include='*.nix' -E 'type filter hook (forward|input)[^;]*policy accept' "${scan_root}" || true
+)"
+if [[ -n "${fail_open_hooks}" ]]; then
+  echo "${fail_open_hooks}" >&2
+  fail "a filter chain hooked on forward/input defaults to accept (see above)"
+fi
+
+pass "firewall-fail-closed-defaults: no fail-open verdict defaults or hook policies in s88"
