@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# GAMP-ID: RTM-GUARD-NIXOS-FS-410-HDS-010-SDS-010-SMS-040-IPV6-PD-DOWNSTREAM-DELEGATION-EXAMPLE-REQUIRED-001
 set -euo pipefail
 # LAB-SMT-ID: LAB-SMT-013
 # LAB-SMT-SCOPE: examples-only; see network-labs/tests/SMT.md

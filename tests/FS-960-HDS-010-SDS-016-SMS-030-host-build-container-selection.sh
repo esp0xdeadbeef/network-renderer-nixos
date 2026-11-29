@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# GAMP-ID: RTM-GUARD-NIXOS-FS-960-HDS-010-SDS-016-SMS-030-HOST-BUILD-CONTAINER-SELECTION-001
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

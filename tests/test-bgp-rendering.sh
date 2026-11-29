@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# GAMP-ID: RTM-GUARD-NIXOS-BGP-RENDERING-001
 set -euo pipefail
 # LAB-SMT-ID: LAB-SMT-023
 # LAB-SMT-SCOPE: examples-only; see network-labs/tests/SMT.md
