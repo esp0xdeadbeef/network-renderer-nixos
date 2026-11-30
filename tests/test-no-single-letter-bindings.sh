@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# GAMP-ID: RTM-GUARD-NIXOS-NO-SINGLE-LETTER-BINDINGS-001
 # GAMP-SCOPE: repository readability guard; not SMT acceptance evidence
 #
 # NO SINGLE-LETTER LET BINDINGS.

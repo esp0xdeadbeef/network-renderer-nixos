@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GAMP-ID: RTM-GUARD-NIXOS-FS-010-HDS-010-SDS-010-SMS-010-S88-CODE-TRACEABILITY-001
+# GAMP-ID: FS-010-HDS-010-SDS-010-SMS-010
 # GAMP-SCOPE: repository architecture conformance guard; not SMT acceptance
 # evidence -- no SMS row exists yet (see TRACE NOTE).
 #

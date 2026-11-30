@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GAMP-ID: RTM-GUARD-NIXOS-FS-500-HDS-010-SDS-010-SMS-010-S88-IMPORT-GRAPH-COHERENCE-001
+# GAMP-ID: FS-500-HDS-010-SDS-010-SMS-010
 # GAMP-SCOPE: software-module-test
 #
 # S88 IMPORT-GRAPH COHERENCE -- declarations compared against the dependency

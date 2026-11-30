@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GAMP-ID: RTM-GUARD-NIXOS-FS-460-HDS-010-SDS-010-SMS-050-SITEA-STREAMING-LOCAL-RELATIONS-001
+# GAMP-ID: FS-460-HDS-010-SDS-010-SMS-050
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

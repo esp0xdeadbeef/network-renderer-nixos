@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GAMP-ID: RTM-GUARD-NIXOS-FS-310-HDS-030-SDS-010-SMS-110-FIREWALL-FAIL-CLOSED-DEFAULTS-001
+# GAMP-ID: FS-310-HDS-030-SDS-010-SMS-110
 # GAMP-SCOPE: construction-test
 #
 # Fail-closed defaults for the firewall emitter.

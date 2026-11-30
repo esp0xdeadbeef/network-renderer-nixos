@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GAMP-ID: RTM-GUARD-NIXOS-FS-180-HDS-010-SDS-010-SMS-040-NFT-COMMENT-LENGTH-LIMIT-001
+# GAMP-ID: FS-180-HDS-010-SDS-010-SMS-040
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

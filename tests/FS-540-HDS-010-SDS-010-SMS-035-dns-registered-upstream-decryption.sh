@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GAMP-ID: RTM-GUARD-NIXOS-FS-540-HDS-010-SDS-010-SMS-035-DNS-REGISTERED-UPSTREAM-DECRYPTION-001
+# GAMP-ID: FS-540-HDS-010-SDS-010-SMS-035
 # CI entry point for the FS-540-HDS-010-SDS-010-SMS-035 registered-upstream
 # decryption case.
 #
