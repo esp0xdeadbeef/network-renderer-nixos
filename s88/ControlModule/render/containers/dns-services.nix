@@ -440,27 +440,6 @@ else
 
     systemd.services.unbound = {
 
-      serviceConfig.ExecStartPre = lib.optional routeDerivedUpstreamSource (
-        pkgs.writeShellScript "dns-outgoing-source-from-route" ''
-          set -eu
-          out=/run/unbound/outgoing-interfaces.conf
-          mkdir -p "$(dirname "$out")"
-          attempt=0
-          while [ "$attempt" -lt 60 ]; do
-            : > "$out"
-            for forwarder in ${lib.concatStringsSep " " (map lib.escapeShellArg forwarders)}; do
-              ip -o route get "$forwarder" 2>/dev/null \
-                | sed -n 's/.* src \([0-9a-fA-F:.]*\).*/outgoing-interface: \1/p' >> "$out" || true
-            done
-            [ -s "$out" ] && break
-            attempt=$((attempt + 1))
-            sleep 1
-          done
-          cat "$out"
-          [ -s "$out" ] || echo "no source for forwarders" >&2
-        ''
-      );
-
       wants = [
         "network-online.target"
         "nft-dns-dynamic.service"
