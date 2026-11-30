@@ -63,6 +63,10 @@ let
 
   sortedAttrNames = attrs: resolvedLib.sort builtins.lessThan (builtins.attrNames attrs);
 
+  _validateReturnRuleAuthority = import ./return-rule-authority.nix {
+    lib = resolvedLib;
+  } controlPlane;
+
   _validateRuntimeTargets = runtimeContext.validateAllRuntimeTargets {
     cpm = controlPlane;
     source = resolvedInventory;
@@ -118,23 +122,25 @@ let
     debugEnabled = debug;
   };
 
-  validation = builtins.seq _validateRuntimeTargets (
-    if unitNames == [ ] then
-      throw ''
-        s88/Unit/render/dry-config-output.nix: no runtime targets found in control-plane model
-      ''
-    else if deploymentHostNames == [ ] then
-      throw ''
-        s88/Unit/render/dry-config-output.nix: no deployment hosts found in control-plane model
-      ''
-    else if
-      output.render.hosts == { } && output.render.nodes == { } && output.render.containers == { }
-    then
-      throw ''
-        s88/Unit/render/dry-config-output.nix: empty render output
-      ''
-    else
-      true
+  validation = builtins.seq _validateReturnRuleAuthority (
+    builtins.seq _validateRuntimeTargets (
+      if unitNames == [ ] then
+        throw ''
+          s88/Unit/render/dry-config-output.nix: no runtime targets found in control-plane model
+        ''
+      else if deploymentHostNames == [ ] then
+        throw ''
+          s88/Unit/render/dry-config-output.nix: no deployment hosts found in control-plane model
+        ''
+      else if
+        output.render.hosts == { } && output.render.nodes == { } && output.render.containers == { }
+      then
+        throw ''
+          s88/Unit/render/dry-config-output.nix: empty render output
+        ''
+      else
+        true
+    )
   );
 in
 builtins.seq validation output
