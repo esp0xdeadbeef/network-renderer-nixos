@@ -487,7 +487,11 @@ else
             out=/run/unbound/outgoing-interfaces.conf
             mkdir -p "$(dirname "$out")"
             attempt=0
-            while [ "$attempt" -lt 60 ]; do
+
+
+
+
+            while [ "$attempt" -lt 240 ]; do
               : > "$out"
               for forwarder in ${lib.concatStringsSep " " (map lib.escapeShellArg forwarders)}; do
 
