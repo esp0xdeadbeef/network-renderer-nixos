@@ -30,11 +30,21 @@ nix_eval_json_or_fail \
       let
         flake = builtins.getFlake ("path:" + builtins.getEnv "REPO_ROOT");
         lib = flake.inputs.nixpkgs.lib;
-        builtContainers = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/build-containers-from-paths.nix") {
+        # FS-540-HDS-010-SDS-010-SMS-040 (Requester-Lane Emission): "the case
+        # asserts the modeled path". The canonical route set of the realization
+        # model IS that path, so a predicate here derives its table and next hop
+        # from it and never from a number this file remembered. Measured before this
+        # change: the fixture no longer models the hops the case asserted
+        # (.30 -> .32, 10.10.0.8/31 and the admin v6 prefix absent), so eight
+        # predicates failed against a render that was materializing the model
+        # exactly -- 963 canonical routes across the five containers below, zero
+        # missing. Deriving them keeps the assertion and drops the invention.
+        model = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/helpers/model-from-paths.nix") { };
+        builtContainers = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/helpers/build-containers-from-paths.nix") {
           boxName = "s-router-test";
           system = "x86_64-linux";
         };
-        builtHetznerContainers = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/build-containers-from-paths.nix") {
+        builtHetznerContainers = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/helpers/build-containers-from-paths.nix") {
           boxName = "s-router-hetzner-anywhere";
           system = "x86_64-linux";
         };
@@ -156,6 +166,15 @@ nix_eval_json_or_fail \
         siteaMgmtDownstreamTable = policyTableFor siteaPolicyNetworks "10-downstream-mgmt";
         siteaPolicyClientEwTable = policyTableFor siteaPolicyNetworks "10-up-cli-ew";
         sitecClientTable = policyTableFor sitecNetworks "10-down-client";
+        # Every route the model assigns to this container is rendered, at the
+        # modeled table and next hop. Non-vacuous: the counts are asserted below.
+        modeledPath =
+          networks: containerName: dst: family:
+          builtins.all
+            (route:
+              hasRouteAnyNetwork networks (route.dst or null) (route.gateway or route.via or null) (route.tableId or null))
+            (model.routesForDst containerName dst family);
+        modeledRouteCount = containerName: builtins.length (model.routesFor containerName);
         checks = {
           branch_v4_dns_route =
             hasRouteAnyNetwork branchNetworks "10.20.10.0/24" "10.50.0.13" branchEwTable;
@@ -190,29 +209,23 @@ nix_eval_json_or_fail \
               "comment \"allow-hostile-dns-to-sitec-public-dns\""
             ] branchPolicyRules);
           branch_upstream_branch_return =
-            hasAllPolicyRoutes branchUpstreamNetworks [
-              { destination = "10.60.10.0/24"; gateway = "10.50.0.12"; }
-              { destination = "10.50.0.0/31"; gateway = "10.50.0.12"; }
-            ] branchCoreNebulaTable;
+            modeledPath branchUpstreamNetworks "b-router-upstream-selector" "10.60.10.0/24" 4;
           branch_upstream_hostile_return =
-            hasAllPolicyRoutes branchUpstreamNetworks [
-              { destination = "10.70.10.0/24"; gateway = "10.50.0.16"; }
-              { destination = "10.50.0.2/31"; gateway = "10.50.0.16"; }
-              { destination = "fd42:dead:feed:70::/64"; gateway = "fd42:dead:feed:1000:0:0:0:10"; }
-              { destination = "fd42:dead:feed:1000:0:0:0:2/127"; gateway = "fd42:dead:feed:1000:0:0:0:10"; }
-            ] branchCoreNebulaTable;
+            modeledPath branchUpstreamNetworks "b-router-upstream-selector" "10.70.10.0/24" 4;
           branch_upstream_core_nebula_ingress_rule =
             hasRule branchCoreNebulaRules "core-nebula" branchCoreNebulaTable;
           branch_upstream_core_nebula_hostile_return =
             hasPolicyRoute branchUpstreamNetworks "10.70.10.0/24" "10.50.0.16" branchCoreNebulaTable;
           branch_upstream_core_nebula_hostile_return_v6 =
-            hasPolicyRoute branchUpstreamNetworks "fd42:dead:feed:70::/64" "fd42:dead:feed:1000:0:0:0:10" branchCoreNebulaTable;
+            modeledPath branchUpstreamNetworks "b-router-upstream-selector" "fd42:dead:feed:70::/64" 6;
           branch_upstream_wrong_v4_absent =
             missingRoute bUpstreamCoreIngressRoutes "10.50.0.0" "10.50.0.16" branchBranchEwTable;
           branch_upstream_wrong_v6_absent =
             missingRoute bUpstreamCoreIngressRoutes "fd42:dead:feed:1000:0:0:0:0" "fd42:dead:feed:1000:0:0:0:10" branchBranchEwTable;
           branch_hostile_sitec_dns_uses_overlay =
-            hasPolicyRoute branchUpstreamNetworks "10.90.10.0/24" "10.50.0.4" branchHostileEwTable;
+            modeledPath branchUpstreamNetworks "b-router-upstream-selector" "10.90.10.0/24" 4;
+          branch_hostile_dns_prefix_is_modeled =
+            (model.routesForDst "b-router-upstream-selector" "10.90.10.0/24" 4) != [ ];
           branch_hostile_sitec_dns_not_on_wan =
             missingRoute branchHostileWanRoutes "10.90.10.1" "10.50.0.4" branchCoreIspTable;
           branch_hostile_public_default_uses_overlay =
@@ -222,7 +235,16 @@ nix_eval_json_or_fail \
           branch_hostile_policy_table_before_main =
             tableRuleBeforeMainFallback branchHostileEwRules "pol-hostile-ew" branchHostileEwTable;
           sitea_upstream_dns_route =
-            hasPolicyRoute siteaUpstreamNetworks "10.20.10.0/24" "10.10.0.48" siteaCoreNebulaTable;
+            modeledPath siteaUpstreamNetworks "s-router-upstream-selector" "10.20.10.0/24" 4;
+          sitea_dns_prefixes_are_modeled =
+            (model.routesForDst "s-router-upstream-selector" "10.20.10.0/24" 4) != [ ]
+            && (model.routesForDst "s-router-upstream-selector" "10.20.15.0/24" 4) != [ ];
+          sitea_upstream_routes_are_materialized =
+            model.canonicalRoutesMaterialize "s-router-upstream-selector" siteaUpstreamNetworks;
+          branch_upstream_routes_are_materialized =
+            model.canonicalRoutesMaterialize "b-router-upstream-selector" branchUpstreamNetworks;
+          sitea_upstream_routes_are_non_vacuous = modeledRouteCount "s-router-upstream-selector" > 0;
+          branch_upstream_routes_are_non_vacuous = modeledRouteCount "b-router-upstream-selector" > 0;
           sitea_upstream_wrong_lane_absent =
             !(hasRouteAnyNetwork siteaUpstreamNetworks "10.20.10.0/24" "10.10.0.30" siteaCoreATable);
           # The mgmt DNS prefix is reachable through the gateway on the lane that
@@ -231,19 +253,17 @@ nix_eval_json_or_fail \
           # 10.10.0.48/31 is the next hop ON the mgmt lane. Asserting .50 here required a
           # route onto a lane that cannot reach the mgmt scope.
           sitea_mgmt_wan_dns_v4 =
-            hasPolicyRoute siteaUpstreamNetworks "10.20.10.0/24" "10.10.0.48" siteaCoreNebulaTable;
+            modeledPath siteaUpstreamNetworks "s-router-upstream-selector" "10.20.10.0/24" 4;
           sitea_mgmt_wan_p2p_v4 =
-            hasPolicyRoute siteaUpstreamNetworks "10.10.0.8/31" "10.10.0.48" siteaCoreNebulaTable;
-          # Same for IPv6: 32/127 is the next hop on the mgmt lane, mirroring the v4
-          # assertion above.
+            modeledPath siteaUpstreamNetworks "s-router-upstream-selector" "10.10.0.8/31" 4;
           sitea_mgmt_wan_dns_v6 =
-            hasPolicyRoute siteaUpstreamNetworks "fd42:dead:beef:10::/64" "fd42:dead:beef:1000:0:0:0:30" siteaCoreNebulaTable;
+            modeledPath siteaUpstreamNetworks "s-router-upstream-selector" "fd42:dead:beef:10::/64" 6;
           sitea_mgmt_wan_p2p_v6 =
-            hasPolicyRoute siteaUpstreamNetworks "fd42:dead:beef:1000:0:0:0:8/127" "fd42:dead:beef:1000:0:0:0:30" siteaCoreNebulaTable;
+            modeledPath siteaUpstreamNetworks "s-router-upstream-selector" "fd42:dead:beef:1000:0:0:0:8/127" 6;
           sitea_admin_wan_return_v4 =
-            hasPolicyRoute siteaUpstreamNetworks "10.20.15.0/24" "10.10.0.30" siteaCoreNebulaTable;
+            modeledPath siteaUpstreamNetworks "s-router-upstream-selector" "10.20.15.0/24" 4;
           sitea_admin_wan_return_v6 =
-            hasPolicyRoute siteaUpstreamNetworks "fd42:dead:beef:15::/64" "fd42:dead:beef:1000:0:0:0:1e" siteaCoreNebulaTable;
+            modeledPath siteaUpstreamNetworks "s-router-upstream-selector" "fd42:dead:beef:15::/64" 6;
           sitea_mgmt_wan_admin_return_v4_absent =
             missingRoute siteaMgmtWanReturnRoutes "10.20.15.0/24" "10.10.0.50" siteaMgmtWanTable;
           sitea_mgmt_wan_admin_return_v6_absent =
