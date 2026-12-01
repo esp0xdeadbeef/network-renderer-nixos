@@ -1,4 +1,8 @@
-{ mkRoute, routeOutputInterface }:
+{
+  mkRoute,
+  routeOutputInterface,
+  canonicalPolicyRoutesByInterface ? { },
+}:
 
 {
   interfaceName,
@@ -22,6 +26,20 @@ let
 in
 
 let
+
+  keyOfRoute = r: "${toString (r.Table or r.table or "")}|${r.Destination or r.dst or ""}";
+
+  canonicalDevices = builtins.foldl' (
+    acc: ifName:
+    builtins.foldl' (
+      inner: r:
+      let
+        k = keyOfRoute r;
+      in
+      inner // { ${k} = (inner.${k} or [ ]) ++ [ ifName ]; }
+    ) acc (canonicalPolicyRoutesByInterface.${ifName} or [ ])
+  ) { } (builtins.attrNames canonicalPolicyRoutesByInterface);
+
   foldRouteSet = builtins.foldl' (
     routesAcc: rawRoute:
     let
@@ -58,6 +76,26 @@ let
               table = extraTableId;
             }
           );
+      routeKey = if renderedRoute == null then "" else keyOfRoute renderedRoute;
+      rawDevices =
+        if builtins.hasAttr routeKey canonicalDevices then canonicalDevices.${routeKey} else [ ];
+      namedDevices = builtins.attrNames (
+        builtins.listToAttrs (
+          map (n: {
+            name = n;
+            value = true;
+          }) rawDevices
+        )
+      );
+      installIfName =
+        if namedDevices == [ ] then
+          interfaceName
+        else if builtins.elem outputIfName namedDevices then
+          outputIfName
+        else if builtins.elem interfaceName namedDevices then
+          interfaceName
+        else
+          null;
       annotatedRoute =
         if renderedRoute == null then
           null
@@ -77,13 +115,13 @@ let
             _s88Table = extraTableId;
           };
     in
-    if annotatedRoute == null then
+    if annotatedRoute == null || installIfName == null then
       routesAcc
     else
       routesAcc
       // {
-        ${outputIfName} =
-          (routesAcc.${outputIfName} or [ ])
+        ${installIfName} =
+          (routesAcc.${installIfName} or [ ])
           ++ [ annotatedRoute ]
           ++ (if annotatedExtraRoute != null then [ annotatedExtraRoute ] else [ ]);
       }

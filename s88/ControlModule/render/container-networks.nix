@@ -161,7 +161,7 @@ let
     mine != [ ];
 
   policyRouting = import ./container-networks/policy-routing.nix {
-    inherit canonicalRoutingAuthoritative;
+    inherit canonicalRoutingAuthoritative canonicalPolicyRoutesByInterface;
     inherit
       lib
       containerModel

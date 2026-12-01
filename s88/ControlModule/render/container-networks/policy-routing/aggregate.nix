@@ -1,5 +1,6 @@
 {
   lib,
+  canonicalPolicyRoutesByInterface ? { },
   interfaceNames,
   renderedInterfaceNames,
   isPolicy,
@@ -298,10 +299,13 @@ builtins.foldl'
         && parsedAddress.len > parsedCidr.len
         && (
           if lib.hasInfix ":" parsedCidr.addr then
-            lib.take 4 (lib.splitString ":" parsedCidr.addr) == lib.take 4 (lib.splitString ":" parsedAddress.addr)
+            lib.take 4 (lib.splitString ":" parsedCidr.addr)
+            == lib.take 4 (lib.splitString ":" parsedAddress.addr)
           else
             (parsedCidr.len / 8) * 8 == parsedCidr.len
-            && lib.take (parsedCidr.len / 8) (ipv4Octets parsedCidr.addr) == lib.take (parsedCidr.len / 8) (ipv4Octets parsedAddress.addr)
+            &&
+              lib.take (parsedCidr.len / 8) (ipv4Octets parsedCidr.addr)
+              == lib.take (parsedCidr.len / 8) (ipv4Octets parsedAddress.addr)
         );
       admittedOutDestinations =
         if returnRoutes == null then

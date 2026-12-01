@@ -5,6 +5,7 @@
   forwardingIntent ? null,
   firewallRuleset ? null,
   canonicalRoutingAuthoritative ? false,
+  canonicalPolicyRoutesByInterface ? { },
   interfaces,
   interfaceNames,
   renderedInterfaceNames,
@@ -163,7 +164,7 @@ let
     selectedScopes = selectedScopesOf resolvedReachability;
   };
   routesByOutputInterface = import ./policy-routing/routes-by-output-interface.nix {
-    inherit mkRoute routeOutputInterface;
+    inherit mkRoute routeOutputInterface canonicalPolicyRoutesByInterface;
   };
   policyRulesFor = import ./policy-routing/rules.nix {
     inherit
@@ -188,6 +189,7 @@ let
   aggregatePolicyRouting = import ./policy-routing/aggregate.nix {
     inherit
       lib
+      canonicalPolicyRoutesByInterface
       interfaceNames
       renderedInterfaceNames
       isPolicy
