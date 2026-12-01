@@ -24,14 +24,14 @@
   mkDynamicWanIpv6AcceptRAConfig,
   needsIpv6AcceptRA,
   isDynamicallyAddressed,
-  common,
+  util,
   skipInterfaceNames ? [ ],
 }:
 
 let
-  inherit (common) interfaceNameFor;
+  inherit (util) interfaceNameFor;
   peers = import ./policy-routing/peers.nix {
-    inherit lib common;
+    inherit lib util;
   };
 
   routeGateway =

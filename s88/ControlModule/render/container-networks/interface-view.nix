@@ -1,31 +1,27 @@
-{ lib
-, interfaces
-, common
-,
+{
+  lib,
+  interfaces,
+  util,
 }:
 
 let
-  inherit (common) sortedAttrNames interfaceNameFor;
+  inherit (util) sortedAttrNames interfaceNameFor;
 
   interfaceNames = sortedAttrNames interfaces;
 
   renderedInterfaceNames = builtins.listToAttrs (
-    map
-      (ifName: {
-        name = ifName;
-        value = interfaceNameFor interfaces.${ifName};
-      })
-      interfaceNames
+    map (ifName: {
+      name = ifName;
+      value = interfaceNameFor interfaces.${ifName};
+    }) interfaceNames
   );
 
   interfaceKeyForRenderedName =
     name:
     let
-      matches = lib.filter
-        (
-          ifName: ifName == name || renderedInterfaceNames.${ifName} == name
-        )
-        interfaceNames;
+      matches = lib.filter (
+        ifName: ifName == name || renderedInterfaceNames.${ifName} == name
+      ) interfaceNames;
     in
     if matches == [ ] then null else builtins.head matches;
 

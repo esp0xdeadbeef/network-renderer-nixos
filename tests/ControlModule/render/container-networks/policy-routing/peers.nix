@@ -1,7 +1,7 @@
-{ lib, common }:
+{ lib, util }:
 
 let
-  inherit (common) hasIpv6Address stripCidr;
+  inherit (util) hasIpv6Address stripCidr;
 in
 {
   addressForFamily =

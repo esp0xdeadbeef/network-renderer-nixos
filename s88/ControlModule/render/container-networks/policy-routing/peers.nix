@@ -1,23 +1,20 @@
-{ lib, common }:
+{ lib, util }:
 
 let
-  inherit (common) hasIpv6Address stripCidr;
+  inherit (util) hasIpv6Address stripCidr;
 in
 {
   addressForFamily =
     family: iface:
     let
       addresses = iface.addresses or [ ];
-      matches =
-        lib.filter
-          (
-            address:
-            if family == 6 then
-              hasIpv6Address address
-            else
-              builtins.isString address && !(hasIpv6Address address)
-          )
-          addresses;
+      matches = lib.filter (
+        address:
+        if family == 6 then
+          hasIpv6Address address
+        else
+          builtins.isString address && !(hasIpv6Address address)
+      ) addresses;
     in
     if matches == [ ] then null else stripCidr (builtins.head matches);
 
@@ -26,7 +23,13 @@ in
     let
       parts = if builtins.isString address then lib.splitString "." address else [ ];
       last = if builtins.length parts == 4 then builtins.fromJSON (builtins.elemAt parts 3) else null;
-      peerLast = if last == null then null else if lib.mod last 2 == 0 then last + 1 else last - 1;
+      peerLast =
+        if last == null then
+          null
+        else if lib.mod last 2 == 0 then
+          last + 1
+        else
+          last - 1;
     in
     if peerLast == null then
       null

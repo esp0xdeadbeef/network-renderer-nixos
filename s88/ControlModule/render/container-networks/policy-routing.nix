@@ -1,11 +1,9 @@
 {
   lib,
   containerModel,
-  common,
   forwardingIntent ? null,
   firewallRuleset ? null,
   canonicalRoutingAuthoritative ? false,
-  canonicalPolicyRoutesByInterface ? { },
   interfaces,
   interfaceNames,
   renderedInterfaceNames,
@@ -29,9 +27,7 @@
   runtimeInterfaceToContainerName ? { },
 }:
 let
-  peers = import ./policy-routing/peers.nix {
-    inherit lib common;
-  };
+  peers = import ./policy-routing/peers.nix { inherit lib; };
   forwardingRuleSet = import ./policy-routing/forwarding-rules.nix {
     inherit
       lib
@@ -65,12 +61,11 @@ let
       ;
   };
   siteDestinations = import ./policy-routing/site-destinations.nix {
-    inherit lib containerModel common;
+    inherit lib containerModel;
   };
   returnRoutes = import ./policy-routing/return-routes.nix {
     inherit
       lib
-      common
       interfaces
       renderedInterfaceNames
       isUpstreamSelector
@@ -98,7 +93,6 @@ let
   explicitReturnRoutes = import ./policy-routing/explicit-return-routes.nix {
     inherit
       lib
-      common
       interfaces
       interfaceNames
       renderedInterfaceNames
@@ -164,7 +158,7 @@ let
     selectedScopes = selectedScopesOf resolvedReachability;
   };
   routesByOutputInterface = import ./policy-routing/routes-by-output-interface.nix {
-    inherit mkRoute routeOutputInterface canonicalPolicyRoutesByInterface;
+    inherit mkRoute routeOutputInterface;
   };
   policyRulesFor = import ./policy-routing/rules.nix {
     inherit
@@ -189,7 +183,6 @@ let
   aggregatePolicyRouting = import ./policy-routing/aggregate.nix {
     inherit
       lib
-      canonicalPolicyRoutesByInterface
       interfaceNames
       renderedInterfaceNames
       isPolicy

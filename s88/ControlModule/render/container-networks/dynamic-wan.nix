@@ -2,11 +2,11 @@
   lib,
   uplinks,
   wanUplinkName,
-  common,
+  util,
 }:
 
 let
-  inherit (common) hasIpv6Address;
+  inherit (util) hasIpv6Address;
 
   hasIpv4Address = address: builtins.isString address && lib.hasInfix "." address;
   attrsOrEmpty = value: if builtins.isAttrs value then value else { };

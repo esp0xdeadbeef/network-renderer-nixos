@@ -1,6 +1,5 @@
 {
   lib,
-  common,
   interfaces,
   renderedInterfaceNames,
   isUpstreamSelector,
@@ -13,14 +12,8 @@
 }:
 
 let
-  inherit (common) downstreamPairKeyFor policyTenantKeyFor;
 
-  tenantKeyForInterface =
-    name:
-    let
-      policyKey = policyTenantKeyFor name;
-    in
-    if policyKey != null then policyKey else downstreamPairKeyFor name;
+  tenantKeyForInterface = name: null;
 
   interfaceKeyForRenderedName =
     renderedName:

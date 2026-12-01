@@ -13,7 +13,7 @@
 }:
 
 let
-  common = import ./container-networks/common.nix { inherit lib; };
+  util = import ./container-networks/util.nix { inherit lib; };
   providerOverlayRuntimeInterfaces = import ./provider-overlay-runtime-interfaces.nix {
     inherit lib;
   };
@@ -87,7 +87,7 @@ let
 
   interfaces = pppoeMarkedInterfaces // providerInterfaces;
   interfaceView = import ./container-networks/interface-view.nix {
-    inherit lib interfaces common;
+    inherit lib interfaces util;
   };
   renderedInterfaceNames = interfaceView.renderedInterfaceNames;
 
@@ -118,7 +118,7 @@ let
       [ ];
 
   routeRender = import ./container-networks/routes.nix {
-    inherit lib containerModel common;
+    inherit lib containerModel util;
   };
 
   dynamicWan = import ./container-networks/dynamic-wan.nix {
@@ -126,7 +126,7 @@ let
       lib
       uplinks
       wanUplinkName
-      common
+      util
       ;
   };
 
@@ -145,7 +145,7 @@ let
   };
 
   classes = import ./container-networks/classes.nix {
-    inherit lib common containerModel;
+    inherit lib util containerModel;
     inherit interfaces;
     inherit (interfaceView) interfaceNames renderedInterfaceNames;
   };
@@ -165,7 +165,7 @@ let
     inherit
       lib
       containerModel
-      common
+      util
       forwardingIntent
       firewallRuleset
       ;
@@ -197,7 +197,7 @@ let
   };
 
   fs370Validation = import ./container-networks/policy-routing/fs370-validation.nix {
-    inherit lib common;
+    inherit lib util;
   };
 
   fs370MaterializationValidation = fs370Validation.validateContainer {
@@ -234,7 +234,7 @@ let
       containerModel
       interfaces
       networkManagerInterfaces
-      common
+      util
       ;
     inherit (interfaceView) interfaceNames renderedInterfaceNames;
     inherit canonicalPolicyRoutesByInterface modelledTenantPrefixes;
@@ -709,7 +709,7 @@ let
           route:
           builtins.isAttrs (route._s88Multipath or null) && ((route._s88Multipath.authority or null) != null)
         ) allRoutes;
-        p2pPeers = import ./container-networks/policy-routing/peers.nix { inherit lib common; };
+        p2pPeers = import ./container-networks/policy-routing/peers.nix { inherit lib util; };
         interfaceAndLocalForGateway =
           gateway:
           let
@@ -765,7 +765,7 @@ let
       );
     fabricBfdPeers =
       let
-        p2pPeers = import ./container-networks/policy-routing/peers.nix { inherit lib common; };
+        p2pPeers = import ./container-networks/policy-routing/peers.nix { inherit lib util; };
         fabricIfNames = lib.filter (
           name: classes.isUpstreamSelectorCoreInterface (renderedInterfaceNames.${name})
         ) interfaceView.interfaceNames;

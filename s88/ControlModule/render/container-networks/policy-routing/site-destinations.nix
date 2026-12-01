@@ -1,7 +1,11 @@
-{ lib, containerModel, common }:
+{
+  lib,
+  containerModel,
+  util,
+}:
 
 let
-  inherit (common) policyTenantKeyFor stringContains;
+  inherit (util) stringContains;
 
   siteTenants =
     if containerModel ? site && builtins.isAttrs containerModel.site then
@@ -41,132 +45,101 @@ let
     else
       { };
 
-  tenantPrefixesFor =
-    tenantKey:
-    lib.concatMap
-      (
-        tenant:
-        if policyTenantKeyFor "down-${tenant.name or ""}" != tenantKey then
-          [ ]
-        else
-          (lib.optional (builtins.isString (tenant.ipv4 or null)) tenant.ipv4)
-          ++ (lib.optional (builtins.isString (tenant.ipv6 or null)) tenant.ipv6)
-      )
-      siteTenants;
+  tenantPrefixesFor = tenantKey: [ ];
 
   tenantPrefixesForAccessUnit =
     accessUnit:
-    lib.concatMap
-      (
-        owner:
-        if (owner.owner or null) == accessUnit && builtins.isString (owner.dst or null) then
-          [ owner.dst ]
-        else
-          [ ]
-      )
-      (builtins.attrValues tenantPrefixOwners);
+    lib.concatMap (
+      owner:
+      if (owner.owner or null) == accessUnit && builtins.isString (owner.dst or null) then
+        [ owner.dst ]
+      else
+        [ ]
+    ) (builtins.attrValues tenantPrefixOwners);
 
   accessTransitPrefixesFor =
     tenantKey:
-    lib.concatMap
-      (
-        adjacency:
-        lib.concatMap
-          (
-            endpoint:
-            let
-              unit = endpoint.unit or "";
-              local = endpoint.local or { };
-            in
-            if !(builtins.isString unit) || !(stringContains "-access-${tenantKey}" unit) then
-              [ ]
-            else
-              (lib.optional (builtins.isString (local.ipv4 or null)) "${local.ipv4}/31")
-              ++ (lib.optional (builtins.isString (local.ipv6 or null)) "${local.ipv6}/127")
-          )
-          (adjacency.endpoints or [ ])
-      )
-      transitAdjacencies;
+    lib.concatMap (
+      adjacency:
+      lib.concatMap (
+        endpoint:
+        let
+          unit = endpoint.unit or "";
+          local = endpoint.local or { };
+        in
+        if !(builtins.isString unit) || !(stringContains "-access-${tenantKey}" unit) then
+          [ ]
+        else
+          (lib.optional (builtins.isString (local.ipv4 or null)) "${local.ipv4}/31")
+          ++ (lib.optional (builtins.isString (local.ipv6 or null)) "${local.ipv6}/127")
+      ) (adjacency.endpoints or [ ])
+    ) transitAdjacencies;
 
   accessTransitPrefixesForAccessUnit =
     accessUnit:
-    lib.concatMap
-      (
-        adjacency:
-        lib.concatMap
-          (
-            endpoint:
-            let
-              unit = endpoint.unit or "";
-              local = endpoint.local or { };
-            in
-            if unit != accessUnit then
-              [ ]
-            else
-              (lib.optional (builtins.isString (local.ipv4 or null)) "${local.ipv4}/31")
-              ++ (lib.optional (builtins.isString (local.ipv6 or null)) "${local.ipv6}/127")
-          )
-          (adjacency.endpoints or [ ])
-      )
-      transitAdjacencies;
+    lib.concatMap (
+      adjacency:
+      lib.concatMap (
+        endpoint:
+        let
+          unit = endpoint.unit or "";
+          local = endpoint.local or { };
+        in
+        if unit != accessUnit then
+          [ ]
+        else
+          (lib.optional (builtins.isString (local.ipv4 or null)) "${local.ipv4}/31")
+          ++ (lib.optional (builtins.isString (local.ipv6 or null)) "${local.ipv6}/127")
+      ) (adjacency.endpoints or [ ])
+    ) transitAdjacencies;
 
   dnsAllowFromPrefixesFor =
     tenantKey:
-    lib.concatMap
-      (
-        targetName:
-        let
-          target = runtimeTargets.${targetName};
-          services = target.services or { };
-          dns = services.dns or { };
-        in
-        if !(stringContains "-access-${tenantKey}" targetName) then
-          [ ]
-        else if builtins.isList (dns.allowFrom or null) then
-          lib.filter builtins.isString dns.allowFrom
-        else
-          [ ]
-      )
-      (builtins.attrNames runtimeTargets);
+    lib.concatMap (
+      targetName:
+      let
+        target = runtimeTargets.${targetName};
+        services = target.services or { };
+        dns = services.dns or { };
+      in
+      if !(stringContains "-access-${tenantKey}" targetName) then
+        [ ]
+      else if builtins.isList (dns.allowFrom or null) then
+        lib.filter builtins.isString dns.allowFrom
+      else
+        [ ]
+    ) (builtins.attrNames runtimeTargets);
 
   dnsAllowFromPrefixesForAccessUnit =
     accessUnit:
-    lib.concatMap
-      (
-        targetName:
-        let
-          target = runtimeTargets.${targetName};
-          services = target.services or { };
-          dns = services.dns or { };
-        in
-        if targetName != accessUnit then
-          [ ]
-        else if builtins.isList (dns.allowFrom or null) then
-          lib.filter builtins.isString dns.allowFrom
-        else
-          [ ]
-      )
-      (builtins.attrNames runtimeTargets);
+    lib.concatMap (
+      targetName:
+      let
+        target = runtimeTargets.${targetName};
+        services = target.services or { };
+        dns = services.dns or { };
+      in
+      if targetName != accessUnit then
+        [ ]
+      else if builtins.isList (dns.allowFrom or null) then
+        lib.filter builtins.isString dns.allowFrom
+      else
+        [ ]
+    ) (builtins.attrNames runtimeTargets);
 
   dnsAllowFromTransitPrefixesFor =
     tenantKey:
-    lib.filter
-      (
-        prefix:
-        (builtins.isString prefix)
-        && ((lib.hasSuffix "/31" prefix) || (lib.hasSuffix "/127" prefix))
-      )
-      (dnsAllowFromPrefixesFor tenantKey);
+    lib.filter (
+      prefix:
+      (builtins.isString prefix) && ((lib.hasSuffix "/31" prefix) || (lib.hasSuffix "/127" prefix))
+    ) (dnsAllowFromPrefixesFor tenantKey);
 
   dnsAllowFromTransitPrefixesForAccessUnit =
     accessUnit:
-    lib.filter
-      (
-        prefix:
-        (builtins.isString prefix)
-        && ((lib.hasSuffix "/31" prefix) || (lib.hasSuffix "/127" prefix))
-      )
-      (dnsAllowFromPrefixesForAccessUnit accessUnit);
+    lib.filter (
+      prefix:
+      (builtins.isString prefix) && ((lib.hasSuffix "/31" prefix) || (lib.hasSuffix "/127" prefix))
+    ) (dnsAllowFromPrefixesForAccessUnit accessUnit);
 in
 {
   returnDestinationsForAccessUnit =
@@ -185,5 +158,8 @@ in
 
   destinationsForTenant =
     tenantKey:
-    lib.unique ((tenantPrefixesFor tenantKey ++ accessTransitPrefixesFor tenantKey) ++ dnsAllowFromPrefixesFor tenantKey);
+    lib.unique (
+      (tenantPrefixesFor tenantKey ++ accessTransitPrefixesFor tenantKey)
+      ++ dnsAllowFromPrefixesFor tenantKey
+    );
 }

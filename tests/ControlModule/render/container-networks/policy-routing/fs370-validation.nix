@@ -1,7 +1,7 @@
-{ lib, common }:
+{ lib, util }:
 
 let
-  peers = import ./peers.nix { inherit lib common; };
+  peers = import ./peers.nix { inherit lib util; };
 
   rulesetContains =
     needle: ruleset:
@@ -74,10 +74,7 @@ let
     let
       fromAddresses = peers.addressForFamily family iface;
       fromFlatField =
-        if family == 6 then
-          common.stripCidr (iface.addr6 or null)
-        else
-          common.stripCidr (iface.addr4 or null);
+        if family == 6 then util.stripCidr (iface.addr6 or null) else util.stripCidr (iface.addr4 or null);
     in
     if fromAddresses != null then fromAddresses else fromFlatField;
 

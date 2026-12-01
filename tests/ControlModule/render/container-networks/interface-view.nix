@@ -1,11 +1,11 @@
 {
   lib,
   interfaces,
-  common,
+  util,
 }:
 
 let
-  inherit (common) sortedAttrNames interfaceNameFor;
+  inherit (util) sortedAttrNames interfaceNameFor;
 
   interfaceNames = sortedAttrNames interfaces;
 

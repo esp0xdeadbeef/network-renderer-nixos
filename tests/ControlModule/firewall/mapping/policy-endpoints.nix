@@ -135,7 +135,6 @@ let
 in
 {
   inherit (resolver) resolveEndpoint resolveRelationEndpoint allKnownInterfaces;
-  inherit (common) samePolicyTenantLane;
   inherit (upstream) wanNames p2pNames localAdapterNames;
   inherit (authority) authoritativeBindings authorityGaps;
 
@@ -152,10 +151,5 @@ in
         (endpointIsService (relation.from or null) && builtins.elem fromIf upstream.upstreamInterfaceNames)
         || (endpointIsService (relation.to or null) && builtins.elem toIf upstream.upstreamInterfaceNames);
     in
-    if externalServiceIngress then
-      true
-    else if serviceRelation && serviceUsesUpstreamLane then
-      common.samePolicyTenantLane fromIf toIf
-    else
-      serviceRelation || common.samePolicyTenantLane fromIf toIf;
+    if externalServiceIngress then true else serviceRelation || serviceUsesUpstreamLane;
 }

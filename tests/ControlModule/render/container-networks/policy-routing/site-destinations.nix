@@ -1,11 +1,11 @@
 {
   lib,
   containerModel,
-  common,
+  util,
 }:
 
 let
-  inherit (common) policyTenantKeyFor stringContains;
+  inherit (util) stringContains;
 
   siteTenants =
     if containerModel ? site && builtins.isAttrs containerModel.site then
@@ -45,16 +45,7 @@ let
     else
       { };
 
-  tenantPrefixesFor =
-    tenantKey:
-    lib.concatMap (
-      tenant:
-      if policyTenantKeyFor "down-${tenant.name or ""}" != tenantKey then
-        [ ]
-      else
-        (lib.optional (builtins.isString (tenant.ipv4 or null)) tenant.ipv4)
-        ++ (lib.optional (builtins.isString (tenant.ipv6 or null)) tenant.ipv6)
-    ) siteTenants;
+  tenantPrefixesFor = tenantKey: [ ];
 
   tenantPrefixesForAccessUnit =
     accessUnit:

@@ -1,7 +1,6 @@
 {
   lib,
   containerModel,
-  common,
   forwardingIntent ? null,
   firewallRuleset ? null,
   canonicalRoutingAuthoritative ? false,
@@ -28,9 +27,7 @@
   runtimeInterfaceToContainerName ? { },
 }:
 let
-  peers = import ./policy-routing/peers.nix {
-    inherit lib common;
-  };
+  peers = import ./policy-routing/peers.nix { inherit lib; };
   forwardingRuleSet = import ./policy-routing/forwarding-rules.nix {
     inherit
       lib
@@ -64,12 +61,11 @@ let
       ;
   };
   siteDestinations = import ./policy-routing/site-destinations.nix {
-    inherit lib containerModel common;
+    inherit lib containerModel;
   };
   returnRoutes = import ./policy-routing/return-routes.nix {
     inherit
       lib
-      common
       interfaces
       renderedInterfaceNames
       isUpstreamSelector
@@ -97,7 +93,6 @@ let
   explicitReturnRoutes = import ./policy-routing/explicit-return-routes.nix {
     inherit
       lib
-      common
       interfaces
       interfaceNames
       renderedInterfaceNames

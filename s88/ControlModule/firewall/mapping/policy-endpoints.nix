@@ -1,15 +1,16 @@
-{ lib
-, interfaceView ? { }
-, currentSite ? { }
-, communicationContract ? { }
-, ownership ? { }
-, runtimeTarget ? { }
-, roleName ? null
-, preferSiteNode ? false
-, strictEndpointBindings ? false
-, unitName ? null
-, containerName ? null
-, ...
+{
+  lib,
+  interfaceView ? { },
+  currentSite ? { },
+  communicationContract ? { },
+  ownership ? { },
+  runtimeTarget ? { },
+  roleName ? null,
+  preferSiteNode ? false,
+  strictEndpointBindings ? false,
+  unitName ? null,
+  containerName ? null,
+  ...
 }:
 
 let
@@ -62,12 +63,23 @@ let
   };
 
   services = import ./policy-endpoints/services.nix {
-    inherit lib currentSite communicationContract ownership common;
+    inherit
+      lib
+      currentSite
+      communicationContract
+      ownership
+      common
+      ;
     inherit (tenants) tenantInterfaceByName tenantInterfacesByName;
   };
 
   upstream = import ./policy-endpoints/upstream.nix {
-    inherit lib interfaceView currentSite common;
+    inherit
+      lib
+      interfaceView
+      currentSite
+      common
+      ;
     inherit (interfaces)
       interfaceEntries
       interfaceLaneUplinkMatches
@@ -76,11 +88,21 @@ let
       sourceKindOf
       ;
     inherit (node) currentNodeName;
-    inherit (transitAdjacency) transitAdjacencies adjacencyUnits adjacencyLinkName adjacencyLaneUplinkMatches;
+    inherit (transitAdjacency)
+      transitAdjacencies
+      adjacencyUnits
+      adjacencyLinkName
+      adjacencyLaneUplinkMatches
+      ;
   };
 
   resolver = import ./policy-endpoints/resolver.nix {
-    inherit lib currentSite communicationContract common;
+    inherit
+      lib
+      currentSite
+      communicationContract
+      common
+      ;
     inherit (tenants) tenantInterfaceByName tenantInterfacesByName;
     inherit (services) serviceInterfacesByName;
     inherit (upstream)
@@ -113,7 +135,6 @@ let
 in
 {
   inherit (resolver) resolveEndpoint resolveRelationEndpoint allKnownInterfaces;
-  inherit (common) samePolicyTenantLane;
   inherit (upstream) wanNames p2pNames localAdapterNames;
   inherit (authority) authoritativeBindings authorityGaps;
 
@@ -122,23 +143,13 @@ in
     let
       endpointIsService = endpoint: builtins.isAttrs endpoint && (endpoint.kind or null) == "service";
       endpointIsExternal = endpoint: builtins.isAttrs endpoint && (endpoint.kind or null) == "external";
-      serviceRelation = endpointIsService (relation.from or null) || endpointIsService (relation.to or null);
+      serviceRelation =
+        endpointIsService (relation.from or null) || endpointIsService (relation.to or null);
       externalServiceIngress =
         endpointIsExternal (relation.from or null) && endpointIsService (relation.to or null);
       serviceUsesUpstreamLane =
-        (
-          endpointIsService (relation.from or null)
-          && builtins.elem fromIf upstream.upstreamInterfaceNames
-        )
-        || (
-          endpointIsService (relation.to or null)
-          && builtins.elem toIf upstream.upstreamInterfaceNames
-        );
+        (endpointIsService (relation.from or null) && builtins.elem fromIf upstream.upstreamInterfaceNames)
+        || (endpointIsService (relation.to or null) && builtins.elem toIf upstream.upstreamInterfaceNames);
     in
-    if externalServiceIngress then
-      true
-    else if serviceRelation && serviceUsesUpstreamLane then
-      common.samePolicyTenantLane fromIf toIf
-    else
-      serviceRelation || common.samePolicyTenantLane fromIf toIf;
+    if externalServiceIngress then true else serviceRelation || serviceUsesUpstreamLane;
 }
