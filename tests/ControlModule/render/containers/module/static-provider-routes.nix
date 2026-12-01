@@ -43,9 +43,37 @@ let
         else
           "${pkgs.iproute2}/bin/ip";
     in
-    "${binary} route replace ${tableArg}${destination}${gatewayArg} dev ${interfaceName}${scopeArg}${metricArg} proto static${
-      lib.optionalString (gatewayArg != "") " onlink"
-    }";
+
+    if
+      builtins.isInt (route.table or null)
+      && route.table != 254
+      && builtins.elem route.destination [
+        "0.0.0.0/0"
+        "::/0"
+      ]
+      && gatewayArg == ""
+    then
+      throw ''
+        FS-370-HDS-010-SDS-010-SMS-130: policy-table default has no next hop.
+          route:     ${route.destination} dev ${route.interfaceName}
+          table:     ${toString route.table}
+          interface: ${route.interfaceName}
+        A default in a table other than main (254) is the realized binding of a
+        source prefix to its selected exit, so the next hop is modelled meaning
+        and belongs to the layer that derived the exit, not to this renderer.
+        Render it on-link and the kernel ARPs for every destination on the
+        segment, which blackholes permitted egress instead of failing visibly
+        (URS "IPv4 Internet Behavior": when exit permission exists, public IPv4
+        destinations shall have a deterministic route to the selected exit so
+        permitted traffic is not blackholed).
+        Supply the next hop in the canonical route (the modelled selected exit's
+        gateway); this renderer will install it as `via <gateway>` and will not
+        resolve one at run time.
+      ''
+    else
+      "${binary} route replace ${tableArg}${destination}${gatewayArg} dev ${interfaceName}${scopeArg}${metricArg} proto static${
+        lib.optionalString (gatewayArg != "") " onlink"
+      }";
 
   familyCommandsForRule =
     rule:
