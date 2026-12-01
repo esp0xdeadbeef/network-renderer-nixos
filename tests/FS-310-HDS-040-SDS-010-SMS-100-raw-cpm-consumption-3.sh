@@ -64,8 +64,18 @@ done
 # the renderer-side handle and the second is the field inside the CPM.
 pattern='controlPlaneEnvelope|control_plane_model'
 
-# Deliberate exceptions, as "path:token". Each needs a reason. Empty today.
-allowlist=()
+# Deliberate exceptions, as "path:token". Each needs a reason.
+allowlist=(
+  # FS-230-HDS-010-SDS-010-SMS-030. This is a CONTRACT GUARD, not a consumer: it
+  # walks the producer's runtime targets only to reject a reverse return rule that
+  # carries no connection-state restriction, and it throws instead of rendering.
+  # It cannot move to the canonical bundle, because the bundle does not carry
+  # per-target `forwardingIntent.rules` (measured: `canonicalSites` is a
+  # projection, and a missing collection throws rather than falling back), so
+  # reading it there would leave `sites` empty and the guard would silently pass
+  # every mutant -- a weaker state than the one this exception preserves.
+  "s88/Unit/render/return-rule-authority.nix:control_plane_model"
+)
 
 hits="$(grep -rnE "${pattern}" "${scan_roots[@]}" --include='*.nix' 2>/dev/null || true)"
 [[ -n "${hits}" ]] || {
