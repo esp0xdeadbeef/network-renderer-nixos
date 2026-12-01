@@ -502,7 +502,18 @@ let
       else
         lib.imap0 (
           index: route:
-          if !builtins.isAttrs route || !(builtins.isString (route.Destination or null)) then
+          if
+            !builtins.isAttrs route
+            || !(builtins.isString (route.Destination or null))
+
+            || (
+              !(route ? Gateway)
+              && builtins.elem (route.Destination or null) [
+                "0.0.0.0/0"
+                "::/0"
+              ]
+            )
+          then
             null
           else
             {
@@ -601,9 +612,14 @@ let
       if !dynamicAddressing || tables == [ ] then
         [ ]
       else
+
         [
           {
             name = interfaceName;
+            value = tables;
+          }
+          {
+            name = ifName;
             value = tables;
           }
         ]

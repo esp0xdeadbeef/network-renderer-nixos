@@ -66,7 +66,7 @@ let
     logicalName:
     let
       rendered = ifaceNameFor logicalName;
-      tables = policyDefaultTables.${rendered} or [ ];
+      tables = policyDefaultTables.${rendered} or policyDefaultTables.${logicalName} or [ ];
     in
     if builtins.isList tables then
       builtins.filter (t: builtins.isInt t && t > 0 && t != 254) tables
