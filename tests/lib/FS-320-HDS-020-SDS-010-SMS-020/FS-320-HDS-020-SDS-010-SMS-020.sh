@@ -277,7 +277,10 @@ echo "  OK: interfaceNameMaxLength=${max_len_val} — names exceeding this must 
 # (d) Active seeded negative: Verify containerInterfaceName is assigned through
 # the mapping pipeline, not by copying logical name directly.
 # The normalize.nix uses: containerInterfaceBaseName = semanticBaseInterfaceName desiredInterfaceName
-container_base_name_pattern=$(grep 'containerInterfaceBaseName' "${normalize_file}" 2>/dev/null | head -2)
+# The assignment may span several lines (it is conditional on the primary host
+# bridge), so read the window after the key rather than only the two lines that
+# carry it.
+container_base_name_pattern=$(grep -A3 'containerInterfaceBaseName *=' "${normalize_file}" 2>/dev/null | head -8)
 if echo "${container_base_name_pattern}" | grep -q 'semanticBaseInterfaceName' 2>/dev/null; then
   echo "  OK: containerInterfaceBaseName is derived from semanticBaseInterfaceName (active mapping)"
 else

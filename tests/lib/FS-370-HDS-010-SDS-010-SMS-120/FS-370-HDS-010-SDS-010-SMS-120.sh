@@ -636,9 +636,9 @@ nix_eval_true_or_fail "FS-370-HDS-010-SDS-010-SMS-120 P5: validator rejects seed
       let
         flake = builtins.getFlake ("path:" + builtins.getEnv "REPO_ROOT");
         lib = flake.inputs.nixpkgs.lib;
-        common = import (builtins.getEnv "REPO_ROOT" + "/s88/ControlModule/render/container-networks/common.nix") { inherit lib; };
+        util = import (builtins.getEnv "REPO_ROOT" + "/s88/ControlModule/render/container-networks/util.nix") { inherit lib; };
         validator = import (builtins.getEnv "REPO_ROOT" + "/s88/ControlModule/render/container-networks/policy-routing/fs370-validation.nix") {
-          inherit lib common;
+          inherit lib util;
         };
         comment = "selector-handoff-reverse--s-router-access-client--selector-to-policy-to-access-to-selector--fabric";
         expectedLanes = [

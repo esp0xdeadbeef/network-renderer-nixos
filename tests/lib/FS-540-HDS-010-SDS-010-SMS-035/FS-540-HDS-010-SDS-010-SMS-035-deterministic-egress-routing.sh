@@ -55,9 +55,9 @@ REPO_ROOT="${repo_root}" nix eval \
           inherit policyRoutingAllocation;
         };
       };
-      common = import (repoRoot + "/s88/ControlModule/render/container-networks/common.nix") { inherit lib; };
+      util = import (repoRoot + "/s88/ControlModule/render/container-networks/util.nix") { inherit lib; };
       dynamicWan = import (repoRoot + "/s88/ControlModule/render/container-networks/dynamic-wan.nix") {
-        inherit lib common;
+        inherit lib util;
         uplinks = { };
         wanUplinkName = null;
       };
