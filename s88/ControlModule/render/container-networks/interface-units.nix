@@ -569,6 +569,47 @@ let
     in
     builtins.filter (r: isModelledDestination r || !(canonicalFor ? ${keyOf r})) routes;
 
+  leaseDefaultTables = builtins.listToAttrs (
+    builtins.concatMap (
+      ifName:
+      let
+        iface = interfaces.${ifName};
+        interfaceName = renderedInterfaceNames.${ifName};
+        dynamicAddressing =
+          (iface.ipv4.method or null) == "dhcp"
+          || builtins.elem (iface.ipv6.method or null) [
+            "dhcpv6"
+            "slaac"
+          ]
+          || isPppoeSessionInterface iface;
+        tables = lib.unique (
+          map (route: route.Table) (
+            lib.filter (
+              route:
+              builtins.isAttrs route
+              && builtins.isInt (route.Table or null)
+              && route.Table != 254
+              && !(route ? Gateway)
+              && builtins.elem (route.Destination or null) [
+                "0.0.0.0/0"
+                "::/0"
+              ]
+            ) (canonicalPolicyRoutesByInterface.${ifName} or [ ])
+          )
+        );
+      in
+      if !dynamicAddressing || tables == [ ] then
+        [ ]
+      else
+        [
+          {
+            name = interfaceName;
+            value = tables;
+          }
+        ]
+    ) interfaceNames
+  );
+
   dynamicLinkTableRoutes = lib.concatLists (
     map (
       ifName:
@@ -625,7 +666,7 @@ in
     ) (builtins.attrValues interfaces)
   );
 
-  inherit dynamicDelegatedRoutes;
+  inherit dynamicDelegatedRoutes leaseDefaultTables;
   staticProviderRoutes = lib.filter (route: route != null) (
     staticProviderRoutes ++ dynamicLinkTableRoutes
   );

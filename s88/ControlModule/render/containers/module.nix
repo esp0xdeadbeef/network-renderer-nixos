@@ -110,6 +110,8 @@ let
       uplinks
       wanUplinkName
       ;
+
+    policyDefaultTables = containerNetworkRender.leaseDefaultTables or { };
   };
   linkInit = import ./module/link-init.nix {
     inherit lib pkgs renderedModel;

@@ -4,6 +4,8 @@
   renderedModel,
   uplinks ? { },
   wanUplinkName ? null,
+
+  policyDefaultTables ? { },
 }:
 
 let
@@ -60,14 +62,16 @@ let
     in
     if builtins.isList (ipv4.dhcpOptions or null) then ipv4.dhcpOptions else [ ];
 
-  policyTableFor =
+  policyTablesFor =
     logicalName:
     let
-      iface = attrsOrEmpty (interfaces.${logicalName} or null);
-      allocation = attrsOrEmpty (iface.policyRoutingAllocation or null);
-      tableId = allocation.tableId or null;
+      rendered = ifaceNameFor logicalName;
+      tables = policyDefaultTables.${rendered} or [ ];
     in
-    if builtins.isInt tableId && tableId > 0 && tableId != 254 then tableId else null;
+    if builtins.isList tables then
+      builtins.filter (t: builtins.isInt t && t > 0 && t != 254) tables
+    else
+      [ ];
 
   nonSystemdWan = builtins.filter (
     logicalName:
@@ -82,7 +86,7 @@ let
       ifaceName = ifaceNameFor logicalName;
       client = dhcpClientFor logicalName;
       unit = "s88-udhcpc-${sanitizeName logicalName}";
-      policyTable = policyTableFor logicalName;
+      policyTables = policyTablesFor logicalName;
       udhcpcScript = pkgs.writeShellScript "s88-udhcpc-script" ''
         set -euo pipefail
         case "$1" in
@@ -92,16 +96,16 @@ let
             fi
             if [ -n "''${router:-}" ]; then
               ip route add default via "''${router%% *}" dev "$interface" 2>/dev/null || true
-              ${lib.optionalString (policyTable != null) ''
+              ${lib.concatMapStringsSep "\n" (table: ''
 
 
 
 
 
 
-                ip route replace table ${toString policyTable} default \
+                ip route replace table ${toString table} default \
                   via "''${router%% *}" dev "$interface" 2>/dev/null || true
-              ''}
+              '') policyTables}
             fi
             if [ -n "''${dns:-}" ]; then
               : > /run/wan-dns.conf
