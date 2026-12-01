@@ -60,6 +60,15 @@ let
     in
     if builtins.isList (ipv4.dhcpOptions or null) then ipv4.dhcpOptions else [ ];
 
+  policyTableFor =
+    logicalName:
+    let
+      iface = attrsOrEmpty (interfaces.${logicalName} or null);
+      allocation = attrsOrEmpty (iface.policyRoutingAllocation or null);
+      tableId = allocation.tableId or null;
+    in
+    if builtins.isInt tableId && tableId > 0 && tableId != 254 then tableId else null;
+
   nonSystemdWan = builtins.filter (
     logicalName:
     (interfaces.${logicalName}.sourceKind or null) == "wan" && (dhcpClientFor logicalName) != "systemd"
@@ -73,6 +82,7 @@ let
       ifaceName = ifaceNameFor logicalName;
       client = dhcpClientFor logicalName;
       unit = "s88-udhcpc-${sanitizeName logicalName}";
+      policyTable = policyTableFor logicalName;
       udhcpcScript = pkgs.writeShellScript "s88-udhcpc-script" ''
         set -euo pipefail
         case "$1" in
@@ -82,6 +92,16 @@ let
             fi
             if [ -n "''${router:-}" ]; then
               ip route add default via "''${router%% *}" dev "$interface" 2>/dev/null || true
+              ${lib.optionalString (policyTable != null) ''
+
+
+
+
+
+
+                ip route replace table ${toString policyTable} default \
+                  via "''${router%% *}" dev "$interface" 2>/dev/null || true
+              ''}
             fi
             if [ -n "''${dns:-}" ]; then
               : > /run/wan-dns.conf

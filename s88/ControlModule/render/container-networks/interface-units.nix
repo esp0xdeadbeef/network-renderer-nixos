@@ -589,6 +589,11 @@ let
           && builtins.isInt (route.Table or null)
           && route.Table != 254
           && !(route ? Gateway)
+
+          && !builtins.elem route.Destination [
+            "0.0.0.0/0"
+            "::/0"
+          ]
         ) (canonicalPolicyRoutesByInterface.${ifName} or [ ]);
       in
       if !dynamicAddressing then
