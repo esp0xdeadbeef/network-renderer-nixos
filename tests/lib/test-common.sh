@@ -31,6 +31,29 @@ nix_eval_json_or_fail() {
   fi
 }
 
+# The derivation a generated command's store path came from.
+#
+# `nix derivation show <output>` only answers when that OUTPUT's deriver is
+# registered in the store database. On a fresh store (the CI cache import) the
+# evaluation that named the path does not necessarily register it, and the
+# command answers `null`; the case then dies inside jq with
+#
+#   jq: error (at <stdin>:1): null (null) has no keys
+#
+# which names neither the path nor the cause (measured on shard 8/9 of run
+# 46599254201). The string context of the command already carries the .drv, so a
+# case asks the evaluation for it (`builtins.getContext`) and validates what it
+# got here rather than letting a null reach the store.
+require_derivation() {
+  local label="$1"
+  local drv="$2"
+  if [[ -z "${drv}" || "${drv}" == "null" || "${drv}" != /nix/store/*.drv ]]; then
+    echo "FAIL ${label}: the evaluated command carries no derivation in its string context (got '${drv}'); the template path cannot be realised" >&2
+    exit 1
+  fi
+  printf '%s\n' "${drv}"
+}
+
 assert_json_checks_ok() {
   local label="$1"
   local result_json="$2"

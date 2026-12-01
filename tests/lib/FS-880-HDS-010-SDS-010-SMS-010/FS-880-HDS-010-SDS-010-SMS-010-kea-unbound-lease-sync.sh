@@ -88,8 +88,8 @@ nix_eval_true_or_fail \
         else true
     '
 
-gen_command="$(
-  env REPO_ROOT="${repo_root}" nix eval --raw \
+gen_json="$(
+  env REPO_ROOT="${repo_root}" nix eval --json \
     --extra-experimental-features 'nix-command flakes' \
     --impure --expr '
       let
@@ -128,14 +128,28 @@ gen_command="$(
             };
           };
       in
-        builtins.toString kea.systemd.services."gen-kea-client".serviceConfig.ExecStart
+        let
+          command = builtins.toString kea.systemd.services."gen-kea-client".serviceConfig.ExecStart;
+          templateDrv = builtins.filter (
+            path: builtins.match ".*-template[.]json[.]drv" path != null
+          ) (builtins.attrNames (builtins.getContext command));
+        in
+        {
+          inherit command;
+          templateDrv = if templateDrv == [ ] then null else builtins.head templateDrv;
+        }
     '
 )"
+gen_command="$(jq -r '.command' <<<"${gen_json}")"
 
 template="$(awk '{ for (i = 1; i <= NF; i++) if ($i == "--template") { print $(i + 1); exit } }' <<<"${gen_command}")"
 [[ -n "${template}" ]] || fail "FAIL kea-unbound-lease-sync: generator command omitted template"
-template_drv="$(nix derivation show "${template}" | jq -r '.derivations | keys[0]')"
-nix-store --realise "/nix/store/${template_drv}" >/dev/null
+# The derivation comes from the evaluation's string context, not from
+# `nix derivation show <output>`: that lookup needs the output's deriver in the
+# store DB, which a fresh CI store does not have (run 46599254201 answered
+# `{"derivations":null}` and the case died in jq). See require_derivation.
+template_drv="$(require_derivation kea-unbound-lease-sync "$(jq -r '.templateDrv // ""' <<<"${gen_json}")")"
+nix-store --realise "${template_drv}" >/dev/null
 jq -e '.Dhcp4."lease-database".name == "/persist/network/state/dhcp4/router-access-client/client"' "${template}" >/dev/null \
   || fail "FAIL kea-unbound-lease-sync: template does not use CPM lease-state path"
 if grep -F '/var/lib/kea' "${template}" >/dev/null; then

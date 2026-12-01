@@ -98,8 +98,8 @@ nix_eval_true_or_fail \
         else true
     '
 
-gen_script="$(
-  env REPO_ROOT="${repo_root}" nix eval --raw \
+gen_json="$(
+  env REPO_ROOT="${repo_root}" nix eval --json \
     --extra-experimental-features 'nix-command flakes' \
     --impure --expr '
       let
@@ -132,13 +132,28 @@ gen_script="$(
             };
           };
       in
-        builtins.toString kea.systemd.services."gen-kea-dhcp6-client".serviceConfig.ExecStart
+        let
+          command = builtins.toString kea.systemd.services."gen-kea-dhcp6-client".serviceConfig.ExecStart;
+          derivations = builtins.attrNames (builtins.getContext command);
+          templateDrv = builtins.filter (
+            path: builtins.match ".*-kea-dhcp6-client-template[.]json[.]drv" path != null
+          ) derivations;
+        in
+        {
+          inherit command;
+          templateDrv = if templateDrv == [ ] then null else builtins.head templateDrv;
+        }
     '
 )"
+gen_script="$(jq -r '.command' <<<"${gen_json}")"
 template="$(awk '{ for (i = 1; i <= NF; i++) if ($i == "--template") { print $(i + 1); exit } }' <<<"${gen_script}")"
 [[ -n "${template}" ]] || fail "FAIL kea-dhcpv6-render: generator command omitted template"
-template_drv="$(nix derivation show "${template}" | jq -r '.derivations | keys[0]')"
-nix-store --realise "/nix/store/${template_drv}" >/dev/null
+# The derivation comes from the evaluation's string context, not from
+# `nix derivation show <output>`: that lookup needs the output's deriver in the
+# store DB, which a fresh CI store does not have (run 46599254201 answered
+# `{"derivations":null}` and the case died in jq). See require_derivation.
+template_drv="$(require_derivation kea-dhcpv6-render "$(jq -r '.templateDrv // ""' <<<"${gen_json}")")"
+nix-store --realise "${template_drv}" >/dev/null
 jq -e '.Dhcp6 and (.Dhcp4 | not)' "${template}" >/dev/null
 jq -e '.Dhcp6."lease-database".name == "/persist/network/state/dhcpv6/router-access-client/client"' "${template}" >/dev/null \
   || fail "FAIL kea-dhcpv6-render: template does not use CPM lease-state path"

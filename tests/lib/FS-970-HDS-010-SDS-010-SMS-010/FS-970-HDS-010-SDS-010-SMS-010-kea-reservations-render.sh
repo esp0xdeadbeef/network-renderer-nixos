@@ -10,15 +10,20 @@ template_from_command() {
   awk '{ for (i = 1; i <= NF; i++) if ($i == "--template") { print $(i + 1); exit } }' <<<"$1"
 }
 
+# Realise the derivation the evaluation named. The derivation travels in the
+# command's string context (see the evals below): `nix derivation show <output>`
+# needs the output's deriver in the store DB, and on a fresh CI store it answers
+# `{"derivations":null}` -- which killed shard 9 of run 46599254201 in jq
+# instead of naming the path that was missing.
 realize_template() {
-  local template="$1"
-  local drv_name
-  drv_name="$(nix derivation show "${template}" | jq -r '.derivations | keys[0]')"
-  nix-store --realise "/nix/store/${drv_name}" >/dev/null
+  local label="$1"
+  local drv
+  drv="$(require_derivation "${label}" "$2")"
+  nix-store --realise "${drv}" >/dev/null
 }
 
-kea4_command="$(
-  env REPO_ROOT="${repo_root}" nix eval --raw \
+kea4_json="$(
+  env REPO_ROOT="${repo_root}" nix eval --json \
     --extra-experimental-features 'nix-command flakes' \
     --impure --expr '
       let
@@ -57,9 +62,20 @@ kea4_command="$(
             };
           };
         };
-      in builtins.toString kea.systemd.services."gen-kea-client-v4".serviceConfig.ExecStart
+      in
+        let
+          command = builtins.toString kea.systemd.services."gen-kea-client-v4".serviceConfig.ExecStart;
+          templateDrv = builtins.filter (
+            path: builtins.match ".*-template[.]json[.]drv" path != null
+          ) (builtins.attrNames (builtins.getContext command));
+        in
+        {
+          inherit command;
+          templateDrv = if templateDrv == [ ] then null else builtins.head templateDrv;
+        }
     '
 )"
+kea4_command="$(jq -r '.command' <<<"${kea4_json}")"
 
 kea4_firewall_contract="$(
   env REPO_ROOT="${repo_root}" nix eval --json \
@@ -105,8 +121,8 @@ jq -e '
 ' <<<"${kea4_firewall_contract}" >/dev/null \
   || fail "FAIL kea-reservations-render: interface-scoped DHCPv4 firewall contract missing"
 
-kea6_command="$(
-  env REPO_ROOT="${repo_root}" nix eval --raw \
+kea6_json="$(
+  env REPO_ROOT="${repo_root}" nix eval --json \
     --extra-experimental-features 'nix-command flakes' \
     --impure --expr '
       let
@@ -144,17 +160,28 @@ kea6_command="$(
             };
           };
         };
-      in builtins.toString kea.systemd.services."gen-kea-dhcp6-client-v6".serviceConfig.ExecStart
+      in
+        let
+          command = builtins.toString kea.systemd.services."gen-kea-dhcp6-client-v6".serviceConfig.ExecStart;
+          templateDrv = builtins.filter (
+            path: builtins.match ".*-template[.]json[.]drv" path != null
+          ) (builtins.attrNames (builtins.getContext command));
+        in
+        {
+          inherit command;
+          templateDrv = if templateDrv == [ ] then null else builtins.head templateDrv;
+        }
     '
 )"
+kea6_command="$(jq -r '.command' <<<"${kea6_json}")"
 
 kea4_template="$(template_from_command "${kea4_command}")"
 kea6_template="$(template_from_command "${kea6_command}")"
 [[ -n "${kea4_template}" && -n "${kea6_template}" ]] \
   || fail "FAIL kea-reservations-render: materializer command omitted a config template"
 
-realize_template "${kea4_template}"
-realize_template "${kea6_template}"
+realize_template kea-reservations-render-v4 "$(jq -r '.templateDrv // ""' <<<"${kea4_json}")"
+realize_template kea-reservations-render-v6 "$(jq -r '.templateDrv // ""' <<<"${kea6_json}")"
 
 jq -e '
   .Dhcp4.subnet4[0].reservations
