@@ -370,7 +370,8 @@ let
         }
         // lib.optionalAttrs (gateway != null) {
           Gateway = gateway;
-          GatewayOnLink = builtins.isString (r.preferredSource or null) && r.preferredSource != "";
+          GatewayOnLink =
+            (builtins.isString (r.preferredSource or null) && r.preferredSource != "") || (r.onLink or false);
         }
         // lib.optionalAttrs (gateway == null && !(builtins.isString r.dst && lib.hasInfix ":" r.dst)) {
 
