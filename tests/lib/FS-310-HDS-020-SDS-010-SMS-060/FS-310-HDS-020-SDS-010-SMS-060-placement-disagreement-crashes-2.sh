@@ -72,7 +72,10 @@ eval_case() {
       module.assertAgrees {
         ifName = "uplink0";
         inherit (payload) canonicalRoutes derivedRoutes;
-      }' 2>&1 | ${GREP:-grep} -v "waiting for another Nix process" || true
+      }' 2>&1 | ${GREP:-grep} -v \
+        -e "waiting for another Nix process" \
+        -e "you don't have Internet access" \
+        -e "disabling some network-dependent features" || true
 }
 
 
