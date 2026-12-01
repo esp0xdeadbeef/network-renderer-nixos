@@ -458,17 +458,20 @@ else
 
         ${pkgs.coreutils}/bin/timeout 3 ${pkgs.unbound}/bin/unbound-anchor -a /var/lib/unbound/root.key -f /run/wan-dns.conf || echo "Root anchor updated!"
         ${pkgs.unbound}/bin/unbound-control-setup -d /var/lib/unbound
-        for _ in $(seq 1 60); do
+        for _ in $(seq 1 15); do
           missing=0
           ${lib.optionalString (dnsFile != null) ''
             [ -f /run/unbound/provider-forwarders.conf ] || missing=1
           ''}
-          ${lib.optionalString (outgoingInterfaces != [ ]) ''
-            [ -f /run/unbound/outgoing-interfaces.conf ] || missing=1
-          ''}
           [ "$missing" = 0 ] && exit 0
           sleep 1
         done
+        ${lib.optionalString (outgoingInterfaces != [ ]) ''
+          if [ -f /run/unbound/outgoing-interfaces.conf ]; then
+            echo "[unbound] provider forwarders missing; starting with the route-derived include only" >&2
+            exit 0
+          fi
+        ''}
         echo "[unbound] timeout waiting for the DNS include files" >&2
         exit 1
       '';
