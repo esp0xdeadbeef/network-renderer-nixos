@@ -34,9 +34,9 @@ let
     builtins.foldl' (
       inner: r:
       let
-        k = keyOfRoute r;
+        routeIdentity = keyOfRoute r;
       in
-      inner // { ${k} = (inner.${k} or [ ]) ++ [ ifName ]; }
+      inner // { ${routeIdentity} = (inner.${routeIdentity} or [ ]) ++ [ ifName ]; }
     ) acc (canonicalPolicyRoutesByInterface.${ifName} or [ ])
   ) { } (builtins.attrNames canonicalPolicyRoutesByInterface);
 
