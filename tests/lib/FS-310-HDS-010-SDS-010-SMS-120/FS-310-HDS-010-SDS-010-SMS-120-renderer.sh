@@ -263,7 +263,7 @@ else
          --impure \
          --expr '
            let
-             hostBuild = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/build-host-from-paths.nix") {
+             hostBuild = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/helpers/build-host-from-paths.nix") {
                selector = "lab-host";
                system = "x86_64-linux";
                intentPath = builtins.getEnv "INTENT_PATH";

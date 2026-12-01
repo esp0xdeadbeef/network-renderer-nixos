@@ -7,9 +7,5 @@ let
   cpmFlake = flake.inputs.network-control-plane-model;
   system = "x86_64-linux";
 in
-cpmFlake.lib.${system}.compileAndBuildFromPaths {
-  inputPath = /. + intentPath;
-  inventoryPath = /. + inventoryPath;
-  validateForwardingModel = false;
-  validateRuntimeModel = false;
-}
+
+(import ./model-from-paths.nix { }).cpm

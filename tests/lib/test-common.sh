@@ -193,7 +193,7 @@ build_cpm_json() {
   nix eval \
     --extra-experimental-features 'nix-command flakes' \
     --impure --json \
-    --file "${repo_root}/tests/nix/build-cpm-from-paths.nix" \
+    --file "${repo_root}/tests/nix/helpers/build-cpm-from-paths.nix" \
     > "${output_path}"
 
   local out_dir

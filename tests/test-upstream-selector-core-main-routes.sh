@@ -37,7 +37,7 @@ run_case() {
         flake = builtins.getFlake ("path:" + builtins.getEnv "REPO_ROOT");
         lib = flake.inputs.nixpkgs.lib;
         label = builtins.getEnv "CASE_LABEL";
-        builtContainers = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/build-containers-from-paths.nix") {
+        builtContainers = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/helpers/build-containers-from-paths.nix") {
           boxName = builtins.getEnv "BOX_NAME";
           system = "x86_64-linux";
         };

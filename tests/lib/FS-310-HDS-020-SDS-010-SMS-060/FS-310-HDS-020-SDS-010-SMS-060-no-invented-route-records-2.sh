@@ -90,7 +90,7 @@ REPO_ROOT="${repo_root}" TRACE_ID="${trace_id}" nix eval --impure --json --expr 
     # BUNDLE; buildHostFromControlPlane no longer fills the gap from the plain
     # model. This test is one of the ones that proved the difference: with the
     # fallback gone it can see a route the canonical records do not name.
-    canonicalCollections = import (repoRoot + "/tests/nix/realize-canonical.nix") {
+    canonicalCollections = import (repoRoot + "/tests/nix/helpers/realize-canonical.nix") {
       inherit flake cpm;
       identity = "fs310-hds020-sds010-sms060-no-invented-routes";
     };

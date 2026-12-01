@@ -3,7 +3,7 @@ let
   flake = builtins.getFlake ("path:" + repoRoot);
   lib = flake.inputs.nixpkgs.lib;
 
-  built = import (repoRoot + "/tests/nix/build-host-from-paths.nix") {
+  built = import (repoRoot + "/tests/nix/helpers/build-host-from-paths.nix") {
     selector = "s-router-test";
     system = "x86_64-linux";
     intentPath = builtins.getEnv "INTENT_PATH";

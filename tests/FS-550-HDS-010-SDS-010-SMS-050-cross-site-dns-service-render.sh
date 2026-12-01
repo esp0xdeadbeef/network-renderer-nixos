@@ -70,7 +70,7 @@ nix_eval_json_or_fail \
         system = "x86_64-linux";
         repoRoot = builtins.getEnv "REPO_ROOT";
         build = boxName:
-          import (repoRoot + "/tests/nix/build-containers-from-paths.nix") {
+          import (repoRoot + "/tests/nix/helpers/build-containers-from-paths.nix") {
             inherit boxName system;
           };
         configFor = containers: name:
@@ -81,7 +81,7 @@ nix_eval_json_or_fail \
         branch = build "s-router-test";
         siteC = build "s-router-hetzner-anywhere";
         mutatedBranch =
-          import (repoRoot + "/tests/nix/build-containers-from-paths.nix") {
+          import (repoRoot + "/tests/nix/helpers/build-containers-from-paths.nix") {
             boxName = "s-router-test";
             inherit system;
             intentPath = builtins.getEnv "MUTATED_INTENT_PATH";

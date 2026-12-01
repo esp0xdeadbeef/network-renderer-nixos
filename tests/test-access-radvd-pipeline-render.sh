@@ -27,7 +27,7 @@ nix_eval_json_or_fail \
         inventoryPath = builtins.getEnv "INVENTORY_PATH";
         flake = builtins.getFlake repoRoot;
         system = builtins.currentSystem;
-        hostBuild = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/build-host-from-paths.nix") {
+        hostBuild = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/helpers/build-host-from-paths.nix") {
           selector = "lab-host";
           inherit system intentPath inventoryPath;
         };

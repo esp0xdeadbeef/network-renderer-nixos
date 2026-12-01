@@ -4,10 +4,12 @@ let
   lib = flake.inputs.nixpkgs.lib;
   system = "x86_64-linux";
 
-  containers = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/build-containers-from-paths.nix") {
-    boxName = "s-router-hetzner-anywhere";
-    inherit system;
-  };
+  containers =
+    import (builtins.getEnv "REPO_ROOT" + "/tests/nix/helpers/build-containers-from-paths.nix")
+      {
+        boxName = "s-router-hetzner-anywhere";
+        inherit system;
+      };
 
   cfg =
     (lib.nixosSystem {

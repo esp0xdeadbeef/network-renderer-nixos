@@ -18,11 +18,11 @@ INVENTORY_PATH="${inventory_path}" \
     --impure --expr '
       let
         flake = builtins.getFlake ("path:" + builtins.getEnv "REPO_ROOT");
-        builtContainers = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/build-containers-from-paths.nix") {
+        builtContainers = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/helpers/build-containers-from-paths.nix") {
           boxName = "s-router-test";
           system = "x86_64-linux";
         };
-        hetznerContainers = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/build-containers-from-paths.nix") {
+        hetznerContainers = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/helpers/build-containers-from-paths.nix") {
           boxName = "s-router-hetzner-anywhere";
           system = "x86_64-linux";
         };

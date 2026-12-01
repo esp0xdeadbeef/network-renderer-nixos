@@ -24,7 +24,7 @@ nix_eval_json_or_fail \
         repoRoot = builtins.getEnv "REPO_ROOT";
         flake = builtins.getFlake ("path:" + repoRoot);
         lib = flake.inputs.nixpkgs.lib;
-        host = import (repoRoot + "/tests/nix/build-host-from-paths.nix") {
+        host = import (repoRoot + "/tests/nix/helpers/build-host-from-paths.nix") {
           selector = "s-router-test";
           system = "x86_64-linux";
           intentPath = repoRoot + "/tests/fixtures/s-router-overlay-dns-lane-policy/intent.nix";

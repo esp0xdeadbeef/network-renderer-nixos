@@ -14,7 +14,7 @@ let
   };
   canonical = cpm.control_plane_model.canonicalRoutes;
 
-  canonicalCollections = import (repoRoot + "/tests/nix/realize-canonical.nix") {
+  canonicalCollections = import (repoRoot + "/tests/nix/helpers/realize-canonical.nix") {
     inherit flake cpm;
     identity = "fs310-hds020-sds010-sms060-declaring-interface";
   };

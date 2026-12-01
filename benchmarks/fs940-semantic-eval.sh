@@ -93,7 +93,7 @@ for example_spec in "${examples[@]}"; do
     nix eval \
       --extra-experimental-features 'nix-command flakes' \
       --impure --json \
-      --file "${repo_root}/tests/nix/build-cpm-from-paths.nix" \
+      --file "${repo_root}/tests/nix/helpers/build-cpm-from-paths.nix" \
       >"${cpm_json}"
 
   start_ms="$(date +%s%3N)"

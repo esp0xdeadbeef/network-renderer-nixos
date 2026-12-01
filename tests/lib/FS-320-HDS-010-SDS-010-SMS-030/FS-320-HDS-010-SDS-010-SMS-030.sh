@@ -34,7 +34,7 @@ run_one() {
           system = "x86_64-linux";
           intentPath = builtins.getEnv "INTENT_PATH";
           inventoryPath = builtins.getEnv "INVENTORY_PATH";
-          hostBuild = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/build-host-from-paths.nix") {
+          hostBuild = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/helpers/build-host-from-paths.nix") {
             selector = "lab-host";
             inherit system intentPath inventoryPath;
           };
@@ -61,7 +61,7 @@ run_one() {
                 hostEvaluated.systemd.services.s88-network-validation.script;
             in
             unit;
-          builtContainers = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/build-containers-from-paths.nix") {
+          builtContainers = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/helpers/build-containers-from-paths.nix") {
             boxName = "lab-host";
             inherit system intentPath inventoryPath;
           };

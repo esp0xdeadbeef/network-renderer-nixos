@@ -142,7 +142,7 @@ full_row_result="$({ REPO_ROOT="${repo_root}" nix eval --impure --json --expr '
     site = cpm.control_plane_model.data."mini-smt".${traceId};
     # FS-310-HDS-040-SDS-010-SMS-100: the renderer maps the validated canonical
     # bundle, so the fixture realizes it exactly the way production does.
-    canonicalCollections = import (root + "/tests/nix/realize-canonical.nix") {
+    canonicalCollections = import (root + "/tests/nix/helpers/realize-canonical.nix") {
       inherit flake cpm;
       identity = "fs230-hds010-sds010-sms040";
     };

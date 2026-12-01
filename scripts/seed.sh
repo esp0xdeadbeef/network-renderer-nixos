@@ -115,7 +115,7 @@ INVENTORY_PATH="${inventory_abs}" \
 nix eval \
   --extra-experimental-features 'nix-command flakes' \
   --impure --json \
-  --file "${repo_root}/tests/nix/build-cpm-from-paths.nix" \
+  --file "${repo_root}/tests/nix/helpers/build-cpm-from-paths.nix" \
   > "$cpm_json"
 
 log "CPM output: $(wc -c < "$cpm_json") bytes"

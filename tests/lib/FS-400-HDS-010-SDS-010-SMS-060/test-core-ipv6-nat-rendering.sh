@@ -44,11 +44,11 @@ nix_eval_json_or_fail \
           repoRoot = ./.;
           flakeInputs = flake.inputs // { network-control-plane-model = cpmInput; };
         };
-        hostBuild = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/build-host-from-paths.nix") {
+        hostBuild = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/helpers/build-host-from-paths.nix") {
           selector = "lab-host";
           inherit system;
         };
-        builtContainers = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/build-containers-from-paths.nix") {
+        builtContainers = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/helpers/build-containers-from-paths.nix") {
           boxName = "lab-host";
           inherit system;
         };
