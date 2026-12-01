@@ -1,8 +1,8 @@
-{ lib
-, interfaces ? { }
-, wanIfs ? [ ]
-, lanIfs ? [ ]
-,
+{
+  lib,
+  interfaces ? { },
+  wanIfs ? [ ],
+  lanIfs ? [ ],
 }:
 
 let
@@ -20,82 +20,110 @@ let
       [ ];
 
   interfaceEntries = lib.filter (entry: entry != null) (
-    map
-      (
-        ifName:
-        let
-          iface = interfaces.${ifName};
+    map (
+      ifName:
+      let
+        iface = interfaces.${ifName};
 
-          actualName =
-            if
-              iface ? containerInterfaceName
-              && builtins.isString iface.containerInterfaceName
-              && iface.containerInterfaceName != ""
-            then
-              iface.containerInterfaceName
-            else if
-              iface ? interfaceName && builtins.isString iface.interfaceName && iface.interfaceName != ""
-            then
-              iface.interfaceName
-            else if
-              iface ? hostInterfaceName
-              && builtins.isString iface.hostInterfaceName
-              && iface.hostInterfaceName != ""
-            then
-              iface.hostInterfaceName
-            else if
-              iface ? renderedIfName && builtins.isString iface.renderedIfName && iface.renderedIfName != ""
-            then
-              iface.renderedIfName
-            else if iface ? ifName && builtins.isString iface.ifName && iface.ifName != "" then
-              iface.ifName
-            else
-              null;
-        in
-        if actualName == null then
-          null
-        else
-          {
-            key = ifName;
-            name = actualName;
-            sourceKind = iface.sourceKind or null;
-            assignedUplinkName = iface.assignedUplinkName or null;
-            iface = iface;
-          }
-      )
-      (sortedAttrNames interfaces)
+        actualName =
+          if
+            iface ? containerInterfaceName
+            && builtins.isString iface.containerInterfaceName
+            && iface.containerInterfaceName != ""
+          then
+            iface.containerInterfaceName
+          else if
+            iface ? interfaceName && builtins.isString iface.interfaceName && iface.interfaceName != ""
+          then
+            iface.interfaceName
+          else if
+            iface ? hostInterfaceName
+            && builtins.isString iface.hostInterfaceName
+            && iface.hostInterfaceName != ""
+          then
+            iface.hostInterfaceName
+          else if
+            iface ? renderedIfName && builtins.isString iface.renderedIfName && iface.renderedIfName != ""
+          then
+            iface.renderedIfName
+          else if iface ? ifName && builtins.isString iface.ifName && iface.ifName != "" then
+            iface.ifName
+          else
+            null;
+      in
+      if actualName == null then
+        null
+      else
+        {
+          key = ifName;
+          name = actualName;
+          sourceKind = iface.sourceKind or null;
+          assignedUplinkName = iface.assignedUplinkName or null;
+          iface = iface;
+
+          explicit =
+            let
+              publisherExplicit = if builtins.isAttrs (iface.explicit or null) then iface.explicit else { };
+              publisherRoles = if builtins.isAttrs (iface.roles or null) then iface.roles else { };
+              pick =
+                explicitName: roleName: default:
+                if builtins.isBool (publisherExplicit.${explicitName} or null) then
+                  publisherExplicit.${explicitName}
+                else if builtins.isBool (publisherRoles.${roleName} or null) then
+                  publisherRoles.${roleName}
+                else
+                  default;
+            in
+            {
+              explicitLocalAdapter = pick "explicitLocalAdapter" "localAdapter" null;
+              explicitUplink = pick "explicitUplink" "uplink" null;
+              explicitTransit = pick "explicitTransit" "transit" null;
+              explicitWan = pick "explicitWan" "wan" null;
+              explicitNatEnabled = pick "explicitNatEnabled" "natEnabled" null;
+              explicitClampMss = pick "explicitClampMss" "clampMss" null;
+              explicitExitEligible =
+                if builtins.isBool (publisherExplicit.explicitExitEligible or null) then
+                  publisherExplicit.explicitExitEligible
+                else
+                  null;
+            };
+        }
+    ) (sortedAttrNames interfaces)
   );
 
   interfaceMap = builtins.listToAttrs (
-    map
-      (entry: {
-        name = entry.name;
-        value = entry;
-      })
-      interfaceEntries
+    map (entry: {
+      name = entry.name;
+      value = entry;
+    }) interfaceEntries
   );
 
   explicitWanNames = lib.filter (name: builtins.hasAttr name interfaceMap) (asStringList wanIfs);
 
+  interfaceRole =
+    entry: field:
+    let
+      iface = if builtins.isAttrs (entry.iface or null) then entry.iface else { };
+      roles = if builtins.isAttrs (iface.roles or null) then iface.roles else { };
+      value = roles.${field} or null;
+    in
+    if builtins.isBool value then
+      value
+    else
+      throw "FS-310-HDS-010-SDS-010-SMS-120: interface '${entry.name or "(unnamed)"}' carries no explicit roles.${field} fact; the canonical bundle must publish the interface role and the renderer must not classify it from sourceKind or from its name";
+
   discoveredWanNames = map (entry: entry.name) (
-    lib.filter (entry: (entry.sourceKind or null) == "wan") interfaceEntries
+    lib.filter (entry: interfaceRole entry "wan") interfaceEntries
   );
 
   resolvedWanNames = lib.unique (explicitWanNames ++ discoveredWanNames);
 
-  explicitLanNames = lib.filter
-    (
-      name: builtins.hasAttr name interfaceMap && !(builtins.elem name resolvedWanNames)
-    )
-    (asStringList lanIfs);
-
-  isOverlayEntry =
-    entry:
-    (entry.sourceKind or null) == "overlay"
-    || (builtins.isAttrs (entry.iface.backingRef or null) && (entry.iface.backingRef.kind or null) == "overlay");
+  explicitLanNames = lib.filter (
+    name: builtins.hasAttr name interfaceMap && !(builtins.elem name resolvedWanNames)
+  ) (asStringList lanIfs);
 
   discoveredLanNames = map (entry: entry.name) (
-    lib.filter (entry: !(builtins.elem entry.name resolvedWanNames) && !(isOverlayEntry entry)) interfaceEntries
+    lib.filter (entry: interfaceRole entry "localAdapter") interfaceEntries
   );
 
   resolvedLanNames = lib.unique (explicitLanNames ++ discoveredLanNames);
