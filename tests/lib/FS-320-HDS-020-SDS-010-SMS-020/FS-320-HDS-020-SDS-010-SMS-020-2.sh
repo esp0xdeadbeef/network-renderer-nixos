@@ -241,12 +241,15 @@ echo "--- Seeded Negative 2: Would detect logical name where mapped runtime name
 
 seed2_passed=true
 
-# (a) Verify semanticTokenAliases provides logical-to-compact token mapping
+# (a) Verify the mapping does NOT substitute convention aliases for the tokens the
+# producer chose. FS-310-HDS-010-SDS-010-SMS-120 rejects a token-alias table
+# (`management` -> "mgmt", `upstream` -> "up", ...): the runtime name must come from
+# network-realization-schema, not from a renderer convention.
 if grep -q 'semanticTokenAliases' "${naming_file}" 2>/dev/null; then
-  echo "  OK: semanticTokenAliases maps logical tokens to compact runtime tokens"
-else
-  echo "  FAIL: semanticTokenAliases not found — no logical-to-runtime token mapping"
+  echo "  FAIL: semanticTokenAliases is back — a renderer token-alias table is naming inference (SMS-120)"
   seed2_passed=false
+else
+  echo "  OK: no token-alias table; the producer's tokens are shortened, never substituted"
 fi
 
 # (b) Verify normalize.nix uses semanticBaseInterfaceName for containerInterfaceBaseName

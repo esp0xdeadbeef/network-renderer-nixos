@@ -19,31 +19,65 @@ let
     || (backingRef.kind or null) == "pppoe-session"
     || (connectivityBackingRef.kind or null) == "pppoe-session";
 
-  containerInterfaceRenames = lib.filter (entry: entry != null) (
-    map (
-      iface:
-      let
-        initialInterfaceName =
-          if builtins.isString (iface.hostVethName or null) then iface.hostVethName else null;
-        finalInterfaceName =
-          if
-            builtins.isString (iface.containerInterfaceName or null) && iface.containerInterfaceName != ""
-          then
-            iface.containerInterfaceName
-          else
-            null;
-      in
-      if
-        !isPppoeSessionInterface iface
-        && initialInterfaceName != null
-        && finalInterfaceName != null
-        && initialInterfaceName != finalInterfaceName
-      then
-        { inherit initialInterfaceName finalInterfaceName; }
-      else
+  providerDeviceRenames = map (
+    iface:
+    let
+      device = iface.providerDevice or null;
+      modelled = iface.runtimeIfName or null;
+    in
+    if
+      (iface.sourceKind or null) == "overlay"
+      && (iface.virtualAdapter or false) == true
+      && builtins.isString modelled
+      && modelled != ""
+    then
+      if !(builtins.isString device) || device == "" then
+        throw ''
+          FS-267-HDS-010-SDS-010-SMS-010: overlay adapter '${modelled}' has no provider device.
+            interface: ${modelled}
+            The bundle must carry `providerDevice` (the device the provider daemon
+            creates). Without it this renderer can only wait for a name nobody
+            creates -- which is how the overlay routes silently never installed.
+        ''
+      else if device == modelled then
         null
-    ) (builtins.attrValues (renderedModel.interfaces or { }))
-  );
+      else
+        {
+          initialInterfaceName = device;
+          finalInterfaceName = modelled;
+        }
+    else
+      null
+  ) (builtins.attrValues (renderedModel.interfaces or { }));
+
+  containerInterfaceRenames =
+    lib.filter (entry: entry != null) (
+      map (
+        iface:
+        let
+          initialInterfaceName =
+            if builtins.isString (iface.hostVethName or null) then iface.hostVethName else null;
+          finalInterfaceName =
+            if
+              builtins.isString (iface.containerInterfaceName or null) && iface.containerInterfaceName != ""
+            then
+              iface.containerInterfaceName
+            else
+              null;
+        in
+        if
+          !isPppoeSessionInterface iface
+          && initialInterfaceName != null
+          && finalInterfaceName != null
+          && initialInterfaceName != finalInterfaceName
+        then
+          { inherit initialInterfaceName finalInterfaceName; }
+        else
+          null
+      ) (builtins.attrValues (renderedModel.interfaces or { }))
+    )
+
+    ++ lib.filter (entry: entry != null) providerDeviceRenames;
 
   services =
     if containerInterfaceRenames == [ ] then

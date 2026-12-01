@@ -1,10 +1,9 @@
-{}:
+{ }:
 
-{ renderedNetdevs ? { }
-, renderedNetworks ? { }
-, renderedContainers ? { }
-, mgmtManageDhcp ? false
-,
+{
+  renderedNetdevs ? { },
+  renderedNetworks ? { },
+  renderedContainers ? { },
 }:
 
 let
@@ -19,22 +18,15 @@ let
         else
           { };
 
-      hasPrimaryBridge =
-        builtins.isAttrs container
-        && isNonEmptyString (container.hostBridge or null);
+      hasPrimaryBridge = builtins.isAttrs container && isNonEmptyString (container.hostBridge or null);
 
-      hasExtraVethBridge =
-        builtins.any
-          (
-            veth:
-            builtins.isAttrs veth
-            && isNonEmptyString (veth.hostBridge or null)
-          )
-          (builtins.attrValues extraVeths);
+      hasExtraVethBridge = builtins.any (
+        veth: builtins.isAttrs veth && isNonEmptyString (veth.hostBridge or null)
+      ) (builtins.attrValues extraVeths);
     in
     hasPrimaryBridge || hasExtraVethBridge;
 in
-mgmtManageDhcp
-|| builtins.attrNames renderedNetdevs != [ ]
+
+builtins.attrNames renderedNetdevs != [ ]
 || builtins.attrNames renderedNetworks != [ ]
 || builtins.any containerHasHostBridge (builtins.attrValues renderedContainers)

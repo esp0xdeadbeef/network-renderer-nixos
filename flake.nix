@@ -158,11 +158,12 @@
           mgmtVlanId = if mgmtMode == "vlan" && mgmtUplink ? vlan then mgmtUplink.vlan else null;
 
           mgmtIpv4 = if mgmtUplink != null && mgmtUplink ? ipv4 then mgmtUplink.ipv4 else null;
-          legacyMgmtManageDhcp = mgmtIpv4 != null && (mgmtIpv4.enable or false) == true;
-          mgmtManageDhcp = hostManagementRender.manageDhcp || legacyMgmtManageDhcp;
+
+          mgmtAddressIsDhcp =
+            hostManagementRender.manageDhcp || (mgmtIpv4 != null && (mgmtIpv4.enable or false) == true);
 
           mgmtValidate =
-            if legacyMgmtManageDhcp && !hostManagementRender.handled then
+            if mgmtAddressIsDhcp && !hostManagementRender.handled then
               if mgmtMode == null then
                 throw "network-renderer-nixos: host ${hostName} management uplink has ipv4.enable=true but no 'mode' field (must be 'vlan' or 'native')"
               else if mgmtParent == null then
@@ -182,7 +183,7 @@
             && builtins.hasAttr "30-vlan${toString mgmtVlanId}" renderedNetworks;
 
           renderedHasNativeMgmt =
-            legacyMgmtManageDhcp
+            mgmtAddressIsDhcp
             && mgmtMode == "native"
             && mgmtParent != null
             && builtins.hasAttr "20-${mgmtParent}" renderedNetworks;
@@ -237,7 +238,7 @@
                   };
                 };
               }
-            else if mgmtManageDhcp && mgmtMode == "native" && mgmtParent != null then
+            else if mgmtAddressIsDhcp && mgmtMode == "native" && mgmtParent != null then
               {
 
                 "10-${mgmtParent}" = {
@@ -270,7 +271,7 @@
             );
 
           mgmtDhcpOverride =
-            if !hostManagementRender.handled && renderedHasMgmtVlan && legacyMgmtManageDhcp then
+            if !hostManagementRender.handled && renderedHasMgmtVlan && mgmtAddressIsDhcp then
               {
                 "30-vlan${toString mgmtVlanId}" =
                   let
@@ -289,12 +290,9 @@
               { };
 
           hostRequiresNetworkd = requiresNetworkd {
-            inherit
-              renderedNetdevs
-              renderedNetworks
-              renderedContainers
-              mgmtManageDhcp
-              ;
+            inherit renderedContainers;
+            renderedNetdevs = renderedNetdevs // mgmtNetdevs;
+            renderedNetworks = renderedNetworks // mgmtNetworks;
           };
 
           publicIngressConfig = import ./s88/ControlModule/module/public-ingress.nix {

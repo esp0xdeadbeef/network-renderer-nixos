@@ -1,5 +1,6 @@
 {
   lib,
+  util,
   containerModel,
   forwardingIntent ? null,
   firewallRuleset ? null,
@@ -27,7 +28,7 @@
   runtimeInterfaceToContainerName ? { },
 }:
 let
-  peers = import ./policy-routing/peers.nix { inherit lib; };
+  peers = import ./policy-routing/peers.nix { inherit lib util; };
   forwardingRuleSet = import ./policy-routing/forwarding-rules.nix {
     inherit
       lib
@@ -61,7 +62,7 @@ let
       ;
   };
   siteDestinations = import ./policy-routing/site-destinations.nix {
-    inherit lib containerModel;
+    inherit lib util containerModel;
   };
   returnRoutes = import ./policy-routing/return-routes.nix {
     inherit

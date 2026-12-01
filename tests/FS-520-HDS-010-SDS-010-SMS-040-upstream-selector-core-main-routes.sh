@@ -36,6 +36,14 @@ run_case() {
       let
         flake = builtins.getFlake ("path:" + builtins.getEnv "REPO_ROOT");
         lib = flake.inputs.nixpkgs.lib;
+        # FS-520-HDS-010-SDS-010-SMS-040: the requirement is that policy routes stay
+        # out of the main table (asserted below); the `core_returns_*` predicates are
+        # there to prove the return legs still reach the policy table of the core itself. They
+        # used to name four next hops by hand, and three of the four then failed on
+        # nothing but how the address was spelled (`fd42:...:0010:0000:...` in the
+        # render, `fd42:...:10::` in the model) or on a transit prefix the fixture no
+        # longer models. Derive the modeled leg instead.
+        model = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/helpers/model-from-paths.nix") { };
         label = builtins.getEnv "CASE_LABEL";
         builtContainers = import (builtins.getEnv "REPO_ROOT" + "/tests/nix/helpers/build-containers-from-paths.nix") {
           boxName = builtins.getEnv "BOX_NAME";
@@ -103,21 +111,41 @@ run_case() {
         hasRouteVia =
           renderedName: destination: gateway:
           builtins.any
-            (route: (route.Destination or null) == destination && (route.Gateway or null) == gateway)
+            (route:
+              model.normalizeAddress (route.Destination or null) == model.normalizeAddress destination
+              && model.normalizeAddress (route.Gateway or null) == model.normalizeAddress gateway)
             (routesForInterface renderedName (tableForInterface renderedName));
+        # The modeled return leg for this container, restricted to the table the
+        # `core` interface itself carries -- the property the original predicates
+        # existed to prove.
+        coreCarriesModeled =
+          destination: family:
+          let
+            modeled = builtins.filter
+              (route: (route.tableId or null) == tableForInterface "core")
+              (model.routesForDst "c-router-upstream-selector" destination family);
+          in
+          modeled != [ ]
+          && builtins.all
+            (route: hasRouteVia "core" (route.dst or null) (route.gateway or route.via or null))
+            modeled;
+        coreModeledRouteCount = builtins.length (
+          builtins.filter
+            (route: (route.tableId or null) == tableForInterface "core")
+            (model.routesFor "c-router-upstream-selector")
+        );
         exampleReturnRouteChecks =
           if label != "example" then
             { }
           else
             {
-              core_returns_sitec_dmz_prefix_v4 =
-                hasRouteVia "core" "10.90.10.0/24" "10.80.0.16";
-              core_returns_sitec_dmz_access_transit_v4 =
-                hasRouteVia "core" "10.80.0.2/31" "10.80.0.18";
-              core_returns_sitec_dmz_prefix_v6 =
-                hasRouteVia "core" "fd42:dead:cafe:10::/64" "fd42:dead:cafe:1000:0:0:0:12";
-              core_returns_sitec_dmz_access_transit_v6 =
-                hasRouteVia "core" "fd42:dead:cafe:1000:0:0:0:2/127" "fd42:dead:cafe:1000:0:0:0:12";
+              core_returns_sitec_dmz_prefix_v4 = coreCarriesModeled "10.90.10.0/24" 4;
+              # The modeled access transit is the /31 (and its /127) the core shares
+              # with the downstream selector, carried on-link in the table of the core.
+              core_returns_sitec_dmz_access_transit_v4 = coreCarriesModeled "10.80.0.4/31" 4;
+              core_returns_sitec_dmz_prefix_v6 = coreCarriesModeled "fd42:dead:cafe:10::/64" 6;
+              core_returns_sitec_dmz_access_transit_v6 = coreCarriesModeled "fd42:dead:cafe:1000::4/127" 6;
+              core_routes_are_non_vacuous = coreModeledRouteCount > 0;
             };
         checks = {
           at_least_one_core_interface_rendered = coreNetworks != { };

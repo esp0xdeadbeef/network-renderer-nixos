@@ -119,6 +119,29 @@ let
       })
     ];
   };
+  # The seeded negative itself: iterative mode plus a declared public forwarder must
+  # fail closed, and must not quietly fall back to forwarding through it.
+  contradictoryForwarderCollections = patchCoreTarget canonical (patchDns (dns: dns // {
+    forwarders = [ "192.168.1.1" ];
+  }));
+  contradictoryForwarderEvaluation = renderer.inputs.nixpkgs.lib.nixosSystem {
+    inherit system;
+    modules = [
+      (renderer.libBySystem.${system}.renderer.hostModule {
+        inherit cpm;
+        hostName = "s-router-nixos";
+        canonicalCollections = contradictoryForwarderCollections;
+      })
+      ({ ... }: {
+        boot.isContainer = true;
+        system.stateVersion = "26.05";
+      })
+    ];
+  };
+  contradictoryForwarderRejected = builtins.tryEval (builtins.deepSeq
+    contradictoryForwarderEvaluation.config.containers."core-primary".config
+    true);
+
   badSelection = builtins.tryEval (builtins.deepSeq
     badEvaluation.config.containers."core-primary".config.services.unbound.settings
     true);
@@ -196,6 +219,7 @@ in {
       (authority.root.ipv4 ++ authority.root.ipv6
         ++ authority.delegation.ipv4 ++ authority.delegation.ipv6);
   badSelectionRejected = badSelection.success == false;
+  iterativeForwarderContradictionRejected = contradictoryForwarderRejected.success == false;
   productionTtlDefault = productionHostTtl == 900 && productionLameTtl == null;
   fixtureTtlOverride = fixtureHostTtl == 1 && fixtureLameTtl == 1;
 }
@@ -212,6 +236,7 @@ jq -e '
   and .providerAddresses == true
   and .alternateUnanswered == true
   and .badSelectionRejected == true
+  and .iterativeForwarderContradictionRejected == true
   and .productionTtlDefault == true
   and .fixtureTtlOverride == true
 ' <<<"${result}" >/dev/null

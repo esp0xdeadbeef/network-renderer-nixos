@@ -190,9 +190,7 @@ let
     else
       null;
 
-  forwarders =
-    dnsAuthority.rootForwarders
-    ++ (if forwardingGateway != null then stringList (forwardingGateway.upstreamDns or [ ]) else [ ]);
+  forwarders = dnsAuthority.rootForwarders;
 
   interfaces =
     if renderedModel ? interfaces && builtins.isAttrs renderedModel.interfaces then
@@ -424,6 +422,12 @@ else
     && forwarders == [ ]
     && registeredUpstreamsList == [ ]
     && dnsAuthority.dnsFile == null
+
+    && !(
+      dnsAuthority.recursionMode == "iterative"
+      && validationAuthorityComplete
+      && validationAuthority != null
+    )
   then
     throw "NixOS DNS renderer DNS_STRICT_EGRESS_NO_UPSTREAM: strictEgress requires at least one static forwarder, registered upstream, or provider DNS file; address material is intentionally omitted; GAMP: FS-540-HDS-010-SDS-010-SMS-035"
   else

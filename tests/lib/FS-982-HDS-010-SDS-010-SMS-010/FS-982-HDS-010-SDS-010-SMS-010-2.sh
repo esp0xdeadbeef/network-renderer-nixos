@@ -26,15 +26,11 @@ nix_eval_json_or_fail \
             renderedNetdevs = { };
             renderedNetworks = { };
             renderedContainers = { };
-            mgmtManageDhcp = false;
           } // args);
 
           checks = {
             no_renderer_owned_network_surface_does_not_claim_networkd =
               case { } == false;
-
-            management_dhcp_surface_requires_networkd =
-              case { mgmtManageDhcp = true; } == true;
 
             explicit_host_netdev_requires_networkd =
               case { renderedNetdevs."10-br-lan-trunk".netdevConfig.Name = "br-lan-trunk"; } == true;

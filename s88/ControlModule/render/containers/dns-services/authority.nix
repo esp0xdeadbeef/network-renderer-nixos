@@ -53,7 +53,7 @@ let
   ];
   fatalWarningCodes = builtins.filter (code: !(builtins.elem code nonFatalWarningCodes)) warningCodes;
 
-  legacyForwarders =
+  declaredForwarderContradiction =
     if dnsService ? forwarders then
       stringList dnsService.forwarders
     else if dnsService ? upstreams then
@@ -173,23 +173,21 @@ let
           builtins.length namedCoreResolvers >= 1
           && builtins.all validNamedCoreResolver namedCoreResolvers
           && familyComplete namedCoreAddresses
-          && (legacyForwarders == [ ] || sameStrings legacyForwarders namedCoreAddresses)
+          && namedCoreAddresses != [ ]
+          && declaredForwarderContradiction == [ ]
         )
-        || (registeredUpstreams != [ ] && legacyForwarders == [ ] && namedCoreResolvers == [ ])
-        || (dnsFile != null && legacyForwarders == [ ] && namedCoreResolvers == [ ])
-
         || (
-          legacyForwarders != [ ]
-          && namedCoreResolvers == [ ]
-          && registeredUpstreams == [ ]
-          && dnsFile == null
+          registeredUpstreams != [ ] && namedCoreResolvers == [ ] && declaredForwarderContradiction == [ ]
         )
+        || (dnsFile != null && namedCoreResolvers == [ ] && declaredForwarderContradiction == [ ])
       then
         true
       else
-        fail "DNS_RENDERER_CONTRACT_DIVERGENCE" "forwarding mode lacks one dual-stack named-core resolver, one registered upstream, or a provider DNS file, or disagrees with the legacy projection"
+        fail "DNS_RENDERER_CONTRACT_DIVERGENCE" "forwarding mode lacks one dual-stack named-core resolver, one registered upstream, or a provider DNS file"
     else if recursionMode == "iterative" then
-      if legacyForwarders == [ ] && namedCoreResolvers == [ ] then
+      if declaredForwarderContradiction != [ ] then
+        fail "DNS_RECURSION_MODE_INVALID" "iterative mode contains a forwarding or fallback source"
+      else if namedCoreResolvers == [ ] then
         true
       else
         fail "DNS_RECURSION_MODE_INVALID" "iterative mode contains a forwarding or fallback source"
@@ -197,16 +195,14 @@ let
       if
 
         (
-          legacyForwarders == [ ]
-          && builtins.length localAuthorityResolvers == 1
+          builtins.length localAuthorityResolvers == 1
           && localForwardZones != [ ]
           && builtins.all validLocalForwardZone localForwardZones
           && validLocalOnlyPolicy
         )
 
         || (
-          legacyForwarders == [ ]
-          && namedCoreResolvers == [ ]
+          namedCoreResolvers == [ ]
           && localAuthorityResolvers == [ ]
           && localForwardZones == [ ]
           && localZones != [ ]
@@ -242,12 +238,15 @@ let
       fail "DNS_LOCAL_ONLY_AUTHORITY_LEAK" "a provider requester policy is not a source-scoped allow or refuse_non_local action (FS-560-SMS-020)";
 
   rootForwarders =
-    if recursionMode == "local-only" then
+    if recursionMode == null then
+
+      declaredForwarderContradiction
+    else if recursionMode == "local-only" then
       [ ]
-    else if recursionMode == "forwarding" && namedCoreAddresses != [ ] then
+    else if recursionMode == "forwarding" then
       namedCoreAddresses
     else
-      legacyForwarders;
+      [ ];
 in
 builtins.seq _fatalWarnings (
   builtins.seq _modeContract (

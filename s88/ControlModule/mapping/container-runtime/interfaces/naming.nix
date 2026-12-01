@@ -3,20 +3,6 @@
 let
   interfaceNameMaxLength = 15;
 
-  semanticTokenAliases = {
-    upstream = "up";
-    downstream = "down";
-    selector = "sel";
-    management = "mgmt";
-    overlay = "ovly";
-    east = "e";
-    west = "w";
-    north = "n";
-    south = "s";
-    uplink = "up";
-    isp = "isp";
-  };
-
   nonDistinctContainerTokens = [
     "s"
     "router"
@@ -67,9 +53,6 @@ let
     && builtins.match "[A-Za-z0-9_.-]+" name != null
     && !(builtins.elem name radvdReservedInterfaceNames);
 
-  aliasToken =
-    token: if builtins.hasAttr token semanticTokenAliases then semanticTokenAliases.${token} else token;
-
   truncateToken =
     maxLen: token:
     let
@@ -78,10 +61,7 @@ let
     if tokenLen <= maxLen then token else builtins.substring 0 maxLen token;
 
   semanticTokensForName =
-    name:
-    map (token: normalizeInterfaceNameToken (aliasToken token)) (
-      lib.filter (token: token != "") (lib.splitString "-" name)
-    );
+    name: map normalizeInterfaceNameToken (lib.filter (token: token != "") (lib.splitString "-" name));
 
   compactSemanticName =
     {
@@ -173,17 +153,17 @@ rec {
   semanticBaseInterfaceName =
     desiredInterfaceName:
     let
+
       rawTokens = lib.filter (token: token != "") (lib.splitString "-" desiredInterfaceName);
-      aliasedTokens = map aliasToken rawTokens;
       normalizedDesiredInterfaceName = normalizeInterfaceNameToken desiredInterfaceName;
-      normalizedAliasedTokens = map normalizeInterfaceNameToken aliasedTokens;
+      normalizedTokens = map normalizeInterfaceNameToken rawTokens;
       candidateNames = [
         desiredInterfaceName
         normalizedDesiredInterfaceName
-        (lib.concatStringsSep "-" normalizedAliasedTokens)
-        (lib.concatStringsSep "-" (map (truncateToken 4) normalizedAliasedTokens))
-        (lib.concatStringsSep "-" (map (truncateToken 3) normalizedAliasedTokens))
-        (lib.concatStringsSep "" (map (truncateToken 1) normalizedAliasedTokens))
+        (lib.concatStringsSep "-" normalizedTokens)
+        (lib.concatStringsSep "-" (map (truncateToken 4) normalizedTokens))
+        (lib.concatStringsSep "-" (map (truncateToken 3) normalizedTokens))
+        (lib.concatStringsSep "" (map (truncateToken 1) normalizedTokens))
         (builtins.substring 0 interfaceNameMaxLength normalizedDesiredInterfaceName)
       ];
       validNames = lib.filter validInterfaceName candidateNames;

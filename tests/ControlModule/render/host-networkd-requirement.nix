@@ -4,7 +4,6 @@
   renderedNetdevs ? { },
   renderedNetworks ? { },
   renderedContainers ? { },
-  mgmtManageDhcp ? false,
 }:
 
 let
@@ -27,7 +26,7 @@ let
     in
     hasPrimaryBridge || hasExtraVethBridge;
 in
-mgmtManageDhcp
-|| builtins.attrNames renderedNetdevs != [ ]
+
+builtins.attrNames renderedNetdevs != [ ]
 || builtins.attrNames renderedNetworks != [ ]
 || builtins.any containerHasHostBridge (builtins.attrValues renderedContainers)
