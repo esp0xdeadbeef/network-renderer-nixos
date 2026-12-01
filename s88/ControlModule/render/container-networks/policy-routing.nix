@@ -8,7 +8,7 @@
   interfaces,
   interfaceNames,
   renderedInterfaceNames,
-  laneAccessForRenderedName,
+  policyTableForRenderedName,
   upstreamLanesMatch,
   isSelector,
   isUpstreamSelector,
@@ -57,7 +57,7 @@ let
     inherit
       lib
       interfaces
-      laneAccessForRenderedName
+      policyTableForRenderedName
       peers
       ;
   };
@@ -108,7 +108,7 @@ let
     inherit
       lib
       containerModel
-      laneAccessForRenderedName
+      policyTableForRenderedName
       sourceKindForRenderedName
       ;
   };
@@ -194,7 +194,6 @@ let
       isPolicyDownstreamInterface
       isAccessHostInterface
       isDownstreamSelectorAccessInterface
-      laneAccessForRenderedName
       returnRoutes
       forwardingRulesResolved
       interfaces

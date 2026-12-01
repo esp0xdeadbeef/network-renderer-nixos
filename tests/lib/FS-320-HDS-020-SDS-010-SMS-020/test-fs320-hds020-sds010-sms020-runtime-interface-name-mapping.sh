@@ -280,7 +280,10 @@ echo "  OK: interfaceNameMaxLength=${max_len_val} — names exceeding this must 
 # The assignment may span several lines (it is conditional on the primary host
 # bridge), so read the window after the key rather than only the two lines that
 # carry it.
-container_base_name_pattern=$(grep -A3 'containerInterfaceBaseName *=' "${normalize_file}" 2>/dev/null | head -8)
+# The assignment is a conditional expression, so the mapping can sit several lines
+# below the key. Read the whole clause rather than a fixed small window: the check
+# must survive reformatting and still fail if the mapping is genuinely gone.
+container_base_name_pattern=$(grep -A6 'containerInterfaceBaseName *=' "${normalize_file}" 2>/dev/null | head -12)
 if echo "${container_base_name_pattern}" | grep -q 'semanticBaseInterfaceName' 2>/dev/null; then
   echo "  OK: containerInterfaceBaseName is derived from semanticBaseInterfaceName (active mapping)"
 else

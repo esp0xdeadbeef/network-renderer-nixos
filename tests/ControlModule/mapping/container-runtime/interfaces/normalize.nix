@@ -136,6 +136,14 @@ let
             null;
         usePrimaryHostBridge =
           primaryHostBridgeIfName == ifName && explicitRuntimeInterfaceName iface == null;
+
+        primaryHostBridgeContainerInterfaceName =
+          if
+            !(builtins.isString (iface.renderedIfName or null)) || !(validInterfaceName iface.renderedIfName)
+          then
+            throw "network-renderer-nixos: container interface ${ifName} of ${unitName} uses the primary host bridge but the canonical bundle carries no valid runtime interface name for it (renderedIfName must come from network-realization-schema, not from the renderer); GAMP: FS-320-HDS-020-SDS-010-SMS-020"
+          else
+            iface.renderedIfName;
         realizationPortName =
           if
             attachTarget ? identity
@@ -188,8 +196,12 @@ let
           hostVethName = if usePrimaryHostBridge then null else null;
           renderedIfName = iface.renderedIfName or ifName;
           containerInterfaceBaseName =
-            if usePrimaryHostBridge then "eth0" else semanticBaseInterfaceName desiredInterfaceName;
-          containerInterfaceName = if usePrimaryHostBridge then "eth0" else null;
+            if usePrimaryHostBridge then
+              primaryHostBridgeContainerInterfaceName
+            else
+              semanticBaseInterfaceName desiredInterfaceName;
+          containerInterfaceName =
+            if usePrimaryHostBridge then primaryHostBridgeContainerInterfaceName else null;
           adapterName =
             if iface ? adapterName && builtins.isString iface.adapterName then iface.adapterName else null;
           addresses = addressListForInterface iface;
@@ -205,6 +217,11 @@ let
           dynamicAddressing = iface.dynamicAddressing or { };
           hostBridge = iface.hostBridge or null;
           identity = attachTarget.identity or { };
+
+          providerDevice = iface.providerDevice or null;
+          adapterClass = iface.adapterClass or null;
+          exclusionReason = iface.exclusionReason or null;
+          virtualAdapter = iface.virtualAdapter or false;
           upstream =
             if
               iface ? connectivity

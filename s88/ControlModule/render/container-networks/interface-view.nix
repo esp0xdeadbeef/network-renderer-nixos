@@ -59,15 +59,17 @@ let
     in
     lib.unique (explicitUplinks ++ laneUplinks);
 
-  laneAccessForRenderedName =
+  policyTableForRenderedName =
     name:
     let
       ifName = interfaceKeyForRenderedName name;
       iface = if ifName == null then { } else interfaces.${ifName} or { };
-      backingRef = backingRefForInterface iface;
-      lane = backingRef.lane or { };
+      allocation = iface.policyRoutingAllocation or null;
     in
-    if builtins.isAttrs lane && builtins.isString (lane.access or null) then lane.access else null;
+    if builtins.isAttrs allocation && builtins.isInt (allocation.tableId or null) then
+      allocation.tableId
+    else
+      null;
 
   sourceKindForRenderedName =
     name:
@@ -83,7 +85,7 @@ in
     interfaceNames
     renderedInterfaceNames
     interfaceKeyForRenderedName
-    laneAccessForRenderedName
+    policyTableForRenderedName
     sourceKindForRenderedName
     ;
 

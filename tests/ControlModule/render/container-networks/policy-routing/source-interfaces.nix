@@ -61,40 +61,28 @@ let
     route:
     builtins.isAttrs route && (((route.intent or { }).kind or null) == "service-dns-reachability");
 
-  laneForInterface =
-    name:
-    let
-      lane = ((interfaces.${name} or { }).backingRef or { }).lane or { };
-    in
-    if builtins.isAttrs lane then lane else { };
-
-  laneAccess = lane: lane.access or null;
-  laneUplink = lane: lane.uplink or null;
-  laneUplinks = lane: if builtins.isList (lane.uplinks or null) then lane.uplinks else [ ];
-
-  serviceRouteMatchesTargetLane =
+  routeReachesTarget =
     targetName: route:
     let
-      targetLane = laneForInterface (interfaceKeyFor targetName);
-      routeLane = route.lane or { };
-      targetAccess = laneAccess targetLane;
-      routeAccess = laneAccess routeLane;
-      targetUplink = laneUplink targetLane;
-      routeUplink = laneUplink routeLane;
+      targetIfKey = lib.findFirst (name: renderedNameFor name == targetName) null interfaceNames;
+      targetIface = if targetIfKey == null then { } else interfaces.${targetIfKey} or { };
+      gateway =
+        if builtins.isString (route.via4 or null) then
+          route.via4
+        else if builtins.isString (route.via6 or null) then
+          route.via6
+        else
+          null;
+      peer4 = interfacePeerForFamily 4 targetIface;
+      peer6 = interfacePeerForFamily 6 targetIface;
     in
-    (targetAccess == null || routeAccess == targetAccess)
-    && (
-      targetUplink == null
-      || routeUplink == null
-      || routeUplink == targetUplink
-      || builtins.elem targetUplink (laneUplinks routeLane)
-    );
+    gateway != null && (gateway == peer4 || gateway == peer6);
 
   interfaceHasServiceDnsRouteFor =
     targetName: sourceName:
-    builtins.any (
-      route: isServiceDnsReachabilityRoute route && serviceRouteMatchesTargetLane targetName route
-    ) (routeList ((interfaces.${sourceName} or { }).routes or [ ]));
+    builtins.any (route: isServiceDnsReachabilityRoute route && routeReachesTarget targetName route) (
+      routeList ((interfaces.${sourceName} or { }).routes or [ ])
+    );
 
   interfaceKeyFor =
     name:

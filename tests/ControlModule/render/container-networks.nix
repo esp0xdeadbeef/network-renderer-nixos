@@ -173,7 +173,7 @@ let
       interfaces
       interfaceNames
       renderedInterfaceNames
-      laneAccessForRenderedName
+      policyTableForRenderedName
       sourceKindForRenderedName
       upstreamLanesMatch
       ;

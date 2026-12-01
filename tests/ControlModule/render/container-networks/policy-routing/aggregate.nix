@@ -1,5 +1,6 @@
 {
   lib,
+  canonicalPolicyRoutesByInterface ? { },
   interfaceNames,
   renderedInterfaceNames,
   isPolicy,
@@ -10,7 +11,6 @@
   isPolicyDownstreamInterface,
   isAccessHostInterface,
   isDownstreamSelectorAccessInterface,
-  laneAccessForRenderedName,
   sourceReachabilityRoutes,
   sourcePrefixes,
   forwardingSourceScope,
@@ -191,17 +191,11 @@ builtins.foldl'
         )
       );
 
-      laneScope =
-        if builtins.hasAttr interfaceName interfaces then
-          ((interfaces.${interfaceName}.backingRef or { }).lane or { }).access or null
-        else
-          laneAccessForRenderedName interfaceName;
-      laneTableId =
+      accessLaneTableId =
         let
           candidates = lib.filter (
             name:
             builtins.hasAttr name interfaces
-            && (((interfaces.${name}.backingRef or { }).lane or { }).access or null) == laneScope
             && isDownstreamSelectorAccessInterface (renderedInterfaceNames.${name} or name)
           ) interfaceNames;
         in
@@ -209,68 +203,61 @@ builtins.foldl'
           tableId
         else
           (policyRoutingAllocationFor (builtins.head candidates)).tableId;
+
+      tableIdForRoute =
+        route:
+        if builtins.isInt (route.tableId or null) then
+          route.tableId
+        else if
+          builtins.isAttrs (route.intent or null) && builtins.isInt (route.intent.tableId or null)
+        then
+          route.intent.tableId
+        else
+          null;
+
       extraTableForRoute =
         route:
         if
-          laneTableId != tableId
-          && laneScope != null
-          && ((route.lane or { }).access or null) == laneScope
+          accessLaneTableId != tableId
+          && tableIdForRoute route == accessLaneTableId
           && ((route.intent or { }).policyTableComplement or false)
           && (route.dst or route.Destination or null) != "0.0.0.0/0"
           && (route.dst or route.Destination or null) != "::/0"
         then
-          laneTableId
+          accessLaneTableId
         else
           null;
-
-      laneTableIdFor =
-        lane:
-        let
-          candidates = lib.filter (
-            name:
-            builtins.hasAttr name interfaces
-            && (((interfaces.${name}.backingRef or { }).lane or { }).access or null) == lane
-            && isDownstreamSelectorAccessInterface (renderedInterfaceNames.${name} or name)
-          ) interfaceNames;
-        in
-        if candidates == [ ] then null else (policyRoutingAllocationFor (builtins.head candidates)).tableId;
 
       tableForRoute =
         route:
         let
-          routeLane = (route.lane or { }).access or null;
+          routeTable = tableIdForRoute route;
           isInternal = ((route.intent or { }).kind or null) == "internal-reachability";
-          laneTable = if routeLane == null then null else laneTableIdFor routeLane;
         in
         if ((route.intent or { }).kind or null) == "service-endpoint-reachability" then
           tableId
-        else if isInternal && routeLane != null then
-
-          if laneTable != null then laneTable else tableId
+        else if isInternal && routeTable != null then
+          routeTable
         else
           null;
 
-      modeledScopedDestinations =
-        if laneScope == null then
-          [ ]
-        else
-          lib.unique (
-            lib.concatMap (
-              name:
-              map (route: route.dst) (
-                builtins.filter
-                  (
-                    route:
-                    builtins.isString (route.dst or null)
-                    && ((route.lane or { }).access or null) == laneScope
-                    && ((route.intent or { }).kind or null) == "internal-reachability"
-                  )
-                  (
-                    ((interfaces.${name}.routes or { }).ipv4 or [ ]) ++ ((interfaces.${name}.routes or { }).ipv6 or [ ])
-                  )
+      modeledScopedDestinations = lib.unique (
+        lib.concatMap (
+          name:
+          map (route: route.dst) (
+            builtins.filter
+              (
+                route:
+                builtins.isString (route.dst or null)
+                && tableIdForRoute route == tableId
+                && ((route.intent or { }).kind or null) == "internal-reachability"
               )
-            ) interfaceNames
-          );
+              (
+                ((interfaces.${name}.routes or { }).ipv4 or [ ]) ++ ((interfaces.${name}.routes or { }).ipv6 or [ ])
+              )
+          )
+        ) interfaceNames
+      );
       cidrParts =
         value:
         if !(builtins.isString value) then
@@ -340,15 +327,15 @@ builtins.foldl'
       };
       routesByInterfacePreferred = serviceDnsRoutes.preferAcrossInterfaces routesByInterface;
 
-      laneScopeKey = ifName: laneAccessForRenderedName ifName;
+      modeledTableKey = ifName: (policyRoutingAllocationFor ifName).tableId;
       scopeSiblings =
         let
-          scope = laneScopeKey ifName;
+          scope = modeledTableKey ifName;
         in
         if scope == null then
           [ ]
         else
-          lib.filter (n: n != ifName && laneScopeKey n == scope) interfaceNames;
+          lib.filter (n: n != ifName && modeledTableKey n == scope) interfaceNames;
       siblingServiceDnsRoutes = lib.concatMap (
         sibling:
         lib.filter (route: ((route.intent or { }).kind or null) == "service-dns-reachability") (

@@ -1,7 +1,7 @@
 {
   lib,
   containerModel,
-  laneAccessForRenderedName,
+  policyTableForRenderedName,
   sourceKindForRenderedName,
 }:
 
@@ -73,11 +73,12 @@ in
   forInterface =
     interfaceName:
     let
-      access = laneAccessForRenderedName interfaceName;
+      tableId = policyTableForRenderedName interfaceName;
       sourceKind = sourceKindForRenderedName interfaceName;
     in
-    if access != null then
-      scopeForAccess access
+
+    if tableId != null then
+      allTenantsScope
     else if sourceKind == "p2p" then
       allTenantsScope
     else

@@ -1,7 +1,7 @@
 {
   lib,
   interfaces,
-  laneAccessForRenderedName,
+  policyTableForRenderedName,
   peers,
 }:
 
@@ -60,9 +60,18 @@ let
           source.origin.accesses
         else
           [ ];
-      access = laneAccessForRenderedName interfaceName;
+      tableId = policyTableForRenderedName interfaceName;
+      ownTable =
+        if builtins.isAttrs (source.origin or null) && builtins.isInt (source.origin.tableId or null) then
+          source.origin.tableId
+        else
+          null;
     in
-    accesses == [ ] || (access != null && builtins.elem access accesses);
+
+    if ownTable != null then
+      tableId != null && tableId == ownTable
+    else
+      accesses == [ ] || (tableId != null && builtins.elem tableId accesses);
 in
 {
   routeFor =
