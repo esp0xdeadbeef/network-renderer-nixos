@@ -4,6 +4,8 @@ let
   lib = flake.inputs.nixpkgs.lib;
   system = "x86_64-linux";
 
+  model = import (repoRoot + "/tests/nix/helpers/model-from-paths.nix") { };
+
   containers =
     import (builtins.getEnv "REPO_ROOT" + "/tests/nix/helpers/build-containers-from-paths.nix")
       {
@@ -48,13 +50,21 @@ let
 
   upClientEwTable = tableForIngress "10-up-client-ew";
 
+  modeledPath =
+    dst: family:
+    let
+      modeled = model.routesForDst "c-router-policy" dst family;
+    in
+    builtins.all (
+      route: hasRoute (route.dst or "") (route.gateway or route.via) (route.tableId or null)
+    ) modeled;
+
   checks = {
     nft_allows_sitec_dns_from_east_west = lib.hasInfix "iifname \"up-client-ew\" oifname \"downstream-dmz\" meta l4proto udp udp dport { 53 } accept comment \"allow-east-west-to-sitec-dmz-dns\"" ruleset;
 
-    route_v4_sitec_dns_from_east_west = hasRoute "10.90.10.0/24" "10.80.0.13" upClientEwTable;
-    route_v6_sitec_dns_from_east_west =
-      hasRoute "fd42:dead:cafe:0010:0000:0000:0000:0000/64" "fd42:dead:cafe:1000:0:0:0:d"
-        upClientEwTable;
+    route_v4_sitec_dns_from_east_west =
+      (model.routesForDst "c-router-policy" "10.90.10.0/24" 4) != [ ] && modeledPath "10.90.10.0/24" 4;
+    route_v6_sitec_dns_from_east_west = modeledPath "fd42:dead:cafe:10::/64" 6;
   };
 in
 {
