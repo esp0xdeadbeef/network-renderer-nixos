@@ -59,11 +59,47 @@ let
 
   routeDstIsV6 = route: lib.hasInfix ":" (route.dst or "");
 
+  normalizeAddress =
+    value:
+    if !(builtins.isString value) || !(lib.hasInfix ":" value) then
+      value
+    else
+      let
+        parts = lib.splitString "/" value;
+        host = builtins.head parts;
+        suffix = if builtins.length parts > 1 then "/" + builtins.elemAt parts 1 else "";
+        groupsOf = text: lib.filter (group: group != "") (lib.splitString ":" text);
+        pad =
+          group:
+          let
+            width = builtins.stringLength group;
+          in
+          if width >= 4 then
+            group
+          else
+            builtins.concatStringsSep "" (builtins.genList (_: "0") (4 - width)) + group;
+        hasDouble = lib.hasInfix "::" host;
+        halves = if hasDouble then lib.splitString "::" host else [ host ];
+        left = groupsOf (builtins.head halves);
+        right = if hasDouble then groupsOf (builtins.elemAt halves 1) else [ ];
+        zeros =
+          if hasDouble then
+            builtins.genList (_: "0000") (8 - builtins.length left - builtins.length right)
+          else
+            [ ];
+        groups = if hasDouble then left ++ zeros ++ right else left;
+      in
+      builtins.concatStringsSep ":" (map pad groups) + suffix;
+
   routesForDst =
     containerName: dst: family:
+    let
+      wanted = normalizeAddress dst;
+    in
     builtins.filter (
       route:
-      (route.dst or null) == dst && (if family == 6 then routeDstIsV6 route else !(routeDstIsV6 route))
+      normalizeAddress (route.dst or null) == wanted
+      && (if family == 6 then routeDstIsV6 route else !(routeDstIsV6 route))
     ) (routesFor containerName);
 
   canonicalRoutesMaterialize =
@@ -83,11 +119,11 @@ let
       route:
       builtins.any (
         renderedRoute:
-        renderedRoute.dst == (route.dst or null)
+        normalizeAddress renderedRoute.dst == normalizeAddress (route.dst or null)
         && renderedRoute.table == (route.tableId or null)
         && (
           (route.gateway or route.via or null) == null
-          || renderedRoute.gateway == (route.gateway or route.via or null)
+          || normalizeAddress renderedRoute.gateway == normalizeAddress (route.gateway or route.via or null)
         )
       ) rendered
     ) modeled;
@@ -107,6 +143,7 @@ in
   inherit
     compileFromPaths
     realizeCanonical
+    normalizeAddress
     targetFor
     routesFor
     routesForDst
