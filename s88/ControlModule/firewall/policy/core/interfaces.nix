@@ -68,9 +68,31 @@ let
   );
 
   overlayNamesFromRuntime = sortedStrings (
-    lib.filter (
-      name: builtins.isString name && (lib.hasPrefix "overlay" name || lib.hasPrefix "ovl-" name)
-    ) interfaceNamesFromRuntime
+    map
+      (
+        ifName:
+        let
+          iface = interfaces.${ifName};
+        in
+        if builtins.isString (iface.containerInterfaceName or null) then
+          iface.containerInterfaceName
+        else
+          ifName
+      )
+      (
+        lib.filter (
+          ifName:
+          let
+            iface = interfaces.${ifName};
+          in
+          (iface.sourceKind or null) == "overlay"
+          || (builtins.isAttrs (iface.backingRef or null) && (iface.backingRef.kind or null) == "overlay")
+          || (
+            builtins.isAttrs (iface.connectivity or null)
+            && (iface.connectivity.sourceKind or null) == "overlay"
+          )
+        ) (builtins.attrNames interfaces)
+      )
   );
 
   interfaceWanNames =
