@@ -24,7 +24,9 @@ let
   firewallTableName =
     let
       ruleset = if builtins.isString firewallRuleset then firewallRuleset else "";
+
       afterTable = builtins.elemAt (lib.splitString "table inet " ruleset) 1;
+
       name = builtins.elemAt (lib.splitString " " afterTable) 0;
     in
     if name == "" then "router" else name;
@@ -443,37 +445,38 @@ let
           null
         else
           (builtins.head any_).tableId;
+
       laneLaneTableByInterface =
         let
-          entries = builtins.filter (e: e.value != null) (
-            map (
-              ifName:
-              let
-                laneRef = (interfaces.${ifName}.backingRef or { }).lane or { };
-                laneAccess = laneRef.access or null;
-                laneUplink =
-                  if builtins.isString (laneRef.uplink or null) then
-                    laneRef.uplink
-                  else if builtins.isList (laneRef.uplinks or null) && builtins.length laneRef.uplinks == 1 then
-                    builtins.head laneRef.uplinks
-                  else
-                    null;
-              in
-              {
-                name = ifName;
-                value =
-                  if builtins.isString laneAccess && laneAccess != "" then
-                    laneTableFor {
-                      access = laneAccess;
-                      uplink = laneUplink;
-                    }
-                  else
-                    null;
-              }
-            ) (builtins.attrNames interfaces)
-          );
+          entries = map (
+            ifName:
+            let
+              laneRef = (interfaces.${ifName}.backingRef or { }).lane or { };
+              laneAccess = laneRef.access or null;
+              laneTableId = laneRef.tableId or null;
+              modeledTablesForLane = lib.unique (
+                map (x: x.tableId) (
+                  builtins.filter (x: ((x.facts or { }).lane.access or null) == laneAccess) laneDefaults
+                )
+              );
+            in
+            {
+              name = ifName;
+              value =
+                if !(builtins.isString laneAccess) || laneAccess == "" then
+                  null
+                else if !(builtins.isInt laneTableId) then
+                  throw "FS-310-HDS-010-SDS-010-SMS-120: lane '${laneAccess}' on interface '${ifName}' carries no lane.tableId; the canonical bundle must publish the lane's policy table and the renderer must not elect one from route facts"
+                else if modeledTablesForLane == [ ] then
+                  throw "FS-310-HDS-010-SDS-010-SMS-120: lane '${laneAccess}' on interface '${ifName}' publishes tableId ${toString laneTableId}, but no modeled canonical route installs a default in a lane on '${laneAccess}'; the lane's table and the lane's routes must come from the same canonical facts"
+                else if lib.elem laneTableId modeledTablesForLane then
+                  laneTableId
+                else
+                  throw "FS-310-HDS-010-SDS-010-SMS-120: lane '${laneAccess}' on interface '${ifName}' publishes tableId ${toString laneTableId}, but the modeled canonical routes for that lane install tables ${builtins.concatStringsSep "," (map toString modeledTablesForLane)}; the renderer will not reconcile the two by choosing one";
+            }
+          ) (builtins.attrNames interfaces);
         in
-        builtins.listToAttrs entries;
+        builtins.listToAttrs (builtins.filter (e: e.value != null) entries);
     in
     {
       byInterface = lib.mapAttrs (_: es: builtins.map (e: e.route) es) (lib.groupBy (e: e._ifName) keyed);

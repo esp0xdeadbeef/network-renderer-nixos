@@ -21,6 +21,7 @@ in
     logicalNodeNameForUnit
     logicalNodeIdentityForUnit
     roleForUnit
+    rolesForUnit
     ;
   inherit (realization)
     realizationNodesFor

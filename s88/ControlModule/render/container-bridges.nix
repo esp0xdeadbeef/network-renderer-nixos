@@ -79,6 +79,7 @@ let
       vethKeys = builtins.attrNames (
         if isAttrs (container.extraVeths or null) then container.extraVeths else { }
       );
+
       components = key: lib.splitString "-" key;
       matches = ifName: key: builtins.elem ifName (components key);
       modelInterfaces =

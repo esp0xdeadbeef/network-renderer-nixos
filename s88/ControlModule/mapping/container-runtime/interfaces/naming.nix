@@ -27,6 +27,7 @@ let
         map (char: if isValidInterfaceNameCharacter char then char else "-") chars
       );
       compacted = lib.concatStringsSep "-" (
+
         lib.filter (part: part != "") (lib.splitString "-" normalized)
       );
     in
@@ -61,6 +62,7 @@ let
     if tokenLen <= maxLen then token else builtins.substring 0 maxLen token;
 
   semanticTokensForName =
+
     name: map normalizeInterfaceNameToken (lib.filter (token: token != "") (lib.splitString "-" name));
 
   compactSemanticName =

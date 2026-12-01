@@ -40,6 +40,7 @@ let
       if lib.hasInfix ":" ip then
         if prefixLength == "64" then
           let
+
             compressedParts = lib.splitString "::" ip;
           in
           if builtins.length compressedParts > 1 then

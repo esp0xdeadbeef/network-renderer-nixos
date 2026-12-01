@@ -100,27 +100,36 @@ let
               existingTarget =
                 if builtins.isAttrs (model.runtimeTarget or null) then model.runtimeTarget else { };
 
-              canonicalFacts =
-                if builtins.isAttrs (canonicalTarget.facts or null) then canonicalTarget.facts else { };
-
+              requireNamed =
+                name:
+                if builtins.hasAttr name canonicalTarget then
+                  canonicalTarget.${name}
+                else
+                  throw ''
+                    FS-267-HDS-010-SDS-010-SMS-010: canonical runtime target '${containerName}' publishes no '${name}'.
+                      The producer must publish this as a named field; a renderer may not
+                      infer it, and the whole-node `facts` blob that used to hide the gap
+                      is no longer published.
+                  '';
               canonicalSiteData = if builtins.isAttrs canonicalSites then canonicalSites else { };
               enterpriseSites =
                 (canonicalSiteData.byEnterprise or { }).${canonicalTarget.enterprise or ""} or { };
               siteData = enterpriseSites.${canonicalTarget.site or ""} or { };
               siteTargets = siteData.runtimeTargets or { };
               siteTarget = siteTargets.${canonicalTarget.target or ""} or (siteTargets.${containerName} or { });
-              siteFacts = if builtins.isAttrs siteTarget then siteTarget // (siteTarget.facts or { }) else { };
             in
             model
             // {
               runtimeTarget =
                 existingTarget
-                // canonicalFacts
-                // siteFacts
+                // siteTarget
                 // {
-                  enterprise = canonicalTarget.enterprise or null;
-                  site = canonicalTarget.site or null;
-                  target = canonicalTarget.target or null;
+                  inherit (canonicalTarget) enterprise site target;
+                  roles = requireNamed "roles";
+                  interfaces = requireNamed "interfaces";
+                  advertisedRoutes = canonicalTarget.advertisedRoutes or [ ];
+                  natIntent = canonicalTarget.natIntent or { };
+                  forwardingIntent = canonicalTarget.forwardingIntent or { };
                 };
             }
           else

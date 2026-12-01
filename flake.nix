@@ -660,6 +660,11 @@
           canonical-renderer-input = pkgs.runCommand "network-renderer-nixos-canonical-input" { } ''
             touch "$out"
           '';
+
+          no-inference-guard = pkgs.runCommand "network-renderer-nixos-no-inference-guard" { } ''
+            ${pkgs.bash}/bin/bash ${./scripts/no-inference-guard.sh} --repo ${./.} --paths s88
+            touch "$out"
+          '';
         }
       );
     };
