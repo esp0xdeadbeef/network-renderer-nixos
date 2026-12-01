@@ -64,16 +64,25 @@ done
 # the renderer-side handle and the second is the field inside the CPM.
 pattern='controlPlaneEnvelope|control_plane_model'
 
-# Deliberate exceptions, as "path:token". Each needs a reason. Empty today.
-allowlist=()
+# Deliberate exceptions, as "path:token". Each needs a reason.
+allowlist=(
+  # FS-230-HDS-010-SDS-010-SMS-030. This is a CONTRACT GUARD, not a consumer: it
+  # walks the producer's runtime targets only to reject a reverse return rule that
+  # carries no connection-state restriction, and it throws instead of rendering.
+  # It cannot move to the canonical bundle, because the bundle does not carry
+  # per-target `forwardingIntent.rules` (measured: `canonicalSites` is a
+  # projection, and a missing collection throws rather than falling back), so
+  # reading it there would leave `sites` empty and the guard would silently pass
+  # every mutant -- a weaker state than the one this exception preserves.
+  "s88/Unit/render/return-rule-authority.nix:control_plane_model"
+)
 
 hits="$(grep -rnE "${pattern}" "${scan_roots[@]}" --include='*.nix' 2>/dev/null || true)"
-[[ -n "${hits}" ]] || {
-  echo "PASS RR_RAW_CPM_INPUT: no renderer source reads the plain control-plane model"
-  exit 0
-}
 
 unexempt=""
+# An entry that matches nothing is a stale exception: the read it excused is gone
+# and the allowlist is now only a widening. Track what the scan actually hit.
+used=""
 while IFS= read -r line; do
   [[ -n "${line}" ]] || continue
   # `grep -rn` gives "path:line:content"; compare on path plus the token found.
@@ -83,13 +92,33 @@ while IFS= read -r line; do
   grep -q "controlPlaneEnvelope" <<<"${line}" && token="controlPlaneEnvelope"
   exempt=0
   for entry in "${allowlist[@]}"; do
-    [[ "${entry}" == "${rel}:${token}" ]] && exempt=1
+    if [[ "${entry}" == "${rel}:${token}" ]]; then
+      exempt=1
+      used+="${entry}"$'\n'
+    fi
   done
   ((exempt == 1)) || unexempt+="${rel}:${token}"$'\n'
 done <<<"${hits}"
 
+stale=""
+for entry in "${allowlist[@]}"; do
+  grep -qxF -- "${entry}" <<<"${used}" || stale+="${entry}"$'\n'
+done
+[[ -z "${stale}" ]] || {
+  echo "FAIL RR_RAW_CPM_INPUT: an allowlist entry excuses a read that no longer exists." >&2
+  echo "  Remove the entry: a stale exception is the widening this gate exists to prevent." >&2
+  while IFS= read -r entry; do
+    [[ -n "${entry}" ]] && echo "    ${entry}" >&2
+  done <<<"${stale}"
+  exit 1
+}
+
 [[ -n "${unexempt}" ]] || {
-  echo "PASS RR_RAW_CPM_INPUT: every plain-CPM read is an allowlisted exception"
+  if [[ -z "${hits}" ]]; then
+    echo "PASS RR_RAW_CPM_INPUT: no renderer source reads the plain control-plane model"
+  else
+    echo "PASS RR_RAW_CPM_INPUT: every plain-CPM read is an allowlisted exception"
+  fi
   exit 0
 }
 
