@@ -213,6 +213,14 @@ let
           hostInterfaceName = if usePrimaryHostBridge then null else null;
           connectivity = iface.connectivity or { };
           interfaceClass = iface.interfaceClass or { };
+          # THE PUBLISHED ROLE RECORD, CARRIED THROUGH UNCHANGED.
+          #
+          # FS-310-HDS-020-SDS-010-SMS-060 publishes `roles.{wan,uplink,transit,
+          # localAdapter,overlay}` per interface. This view dropped it, so the
+          # consumers below classified from `sourceKind` -- the node's identity
+          # token -- instead of reading the role the model states. Carrying the
+          # record is not a decision: nothing here reads or rewrites it.
+          roles = iface.roles or { };
           backingRef = iface.backingRef or { };
           dynamicAddressing = iface.dynamicAddressing or { };
           hostBridge = iface.hostBridge or null;

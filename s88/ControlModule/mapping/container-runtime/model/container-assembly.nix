@@ -173,6 +173,25 @@ in
         }
       ];
       ifNameFor = ifName: let resolved = interfaceNameFor renderedInterfaces.${ifName}; in if resolved != null then resolved else ifName;
+      # A ROLE IS READ FROM THE RECORD THAT CARRIES IT.
+      #
+      # `wanInterfaceNames`/`lanInterfaceNames` were built from `sourceKind ==
+      # "wan"` / `!= "wan"`. The node identity token is not an interface role: it
+      # is true for exactly the nodes whose token matches, and everything else
+      # became a LAN by exclusion -- transit, policy and egress interfaces
+      # included. The model publishes `roles.wan` and `roles.localAdapter` on
+      # every interface (FS-310-HDS-020-SDS-010-SMS-060), so both are read here,
+      # and an interface with no published role record fails closed instead of
+      # being classified by what it is not.
+      roleForUnitInterface =
+        ifName: role:
+        let
+          iface = renderedInterfaces.${ifName};
+        in
+        if builtins.isAttrs (iface.roles or null) && builtins.isBool (iface.roles.${role} or null) then
+          iface.roles.${role}
+        else
+          throw "FS-310-HDS-020-SDS-010-SMS-060: interface '${ifName}' on unit '${unitName}' carries no published roles.${role}; the renderer must not classify an interface from sourceKind or from its name";
     in
     {
       inherit roleConfig roleName runtimeTarget renderedInterfaces;
@@ -189,8 +208,22 @@ in
       assumptionFamily = roleConfig.assumptionFamily or null;
       preferSiteNode = roleConfig.preferSiteNode or false;
       strictEndpointBindings = roleConfig.strictEndpointBindings or false;
-      wanInterfaceNames = map ifNameFor (lib.filter (ifName: renderedInterfaces.${ifName}.sourceKind == "wan") interfaceNames);
-      lanInterfaceNames = map ifNameFor (lib.filter (ifName: renderedInterfaces.${ifName}.sourceKind != "wan") interfaceNames);
+      # A ROLE IS READ FROM THE RECORD THAT CARRIES IT.
+      #
+      # These two lists were built from `sourceKind == "wan"` / `!= "wan"`. The
+      # node identity token is not an interface role: it is true for exactly the
+      # nodes whose token happens to match, and everything else became a LAN by
+      # exclusion -- transit, policy and egress interfaces included. The model
+      # publishes `roles.wan` and `roles.localAdapter` on every interface
+      # (FS-310-HDS-020-SDS-010-SMS-060), so both are read here, and an interface
+      # that carries no published role record fails closed instead of being
+      # classified by what it is not.
+      wanInterfaceNames = map ifNameFor (
+        lib.filter (ifName: roleForUnitInterface ifName "wan") interfaceNames
+      );
+      lanInterfaceNames = map ifNameFor (
+        lib.filter (ifName: roleForUnitInterface ifName "localAdapter") interfaceNames
+      );
       networkManagerWanInterfaces = map ifNameFor (
         lib.filter
           (
