@@ -465,6 +465,11 @@ let
               value =
                 if !(builtins.isString laneAccess) || laneAccess == "" then
                   null
+                else if
+
+                  (laneRef.policyRouting or null) == "none"
+                then
+                  null
                 else if !(builtins.isInt laneTableId) then
                   throw "FS-310-HDS-010-SDS-010-SMS-120: lane '${laneAccess}' on interface '${ifName}' carries no lane.tableId; the canonical bundle must publish the lane's policy table and the renderer must not elect one from route facts"
                 else if modeledTablesForLane == [ ] then
