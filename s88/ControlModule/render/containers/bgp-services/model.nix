@@ -141,7 +141,23 @@ let
                   ];
               familyRoutes = if family == 4 then routeTree.ipv4 or [ ] else routeTree.ipv6 or [ ];
             in
-            if sourceKind != "tenant" then [ ] else directNetworks ++ map (route: route.dst) (lib.filter isConnectedRoute familyRoutes)
+            # TENANT NETWORKS BELONG TO THE INTERFACES THE MODEL SAYS CARRY A TENANT.
+            #
+            # This was `sourceKind != "tenant"`: a comparison against the node
+            # identity token, under which every transit, policy and egress
+            # interface also contributed its connected networks as tenant
+            # networks. `roles.localAdapter` is the published fact
+            # (FS-310-HDS-020-SDS-010-SMS-060).
+            if
+              !(
+                builtins.isAttrs (iface.roles or null)
+                && builtins.isBool (iface.roles.localAdapter or null)
+                && iface.roles.localAdapter
+              )
+            then
+              [ ]
+            else
+              directNetworks ++ map (route: route.dst) (lib.filter isConnectedRoute familyRoutes)
           )
           (sortedAttrNames interfaces)
       )

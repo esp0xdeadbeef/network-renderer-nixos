@@ -47,11 +47,13 @@ nix_eval_json_or_fail \
           interfaces = {
             to-edge-b = {
               sourceKind = "wan";
+              roles = { wan = true; uplink = false; transit = false; localAdapter = false; overlay = false; };
               addr4 = "192.0.2.1/31";
               addr6 = "2001:db8:100::1/127";
             };
             tenant-a = {
               sourceKind = "tenant";
+              roles = { wan = false; uplink = false; transit = false; localAdapter = true; overlay = false; };
               addr4 = "10.10.10.1/24";
               addr6 = "fd42:10:10::1/64";
               routes = {
@@ -82,11 +84,13 @@ nix_eval_json_or_fail \
           interfaces = {
             to-edge-a = {
               sourceKind = "wan";
+              roles = { wan = true; uplink = false; transit = false; localAdapter = false; overlay = false; };
               addr4 = "192.0.2.2/31";
               addr6 = "2001:db8:100::2/127";
             };
             tenant-b = {
               sourceKind = "tenant";
+              roles = { wan = false; uplink = false; transit = false; localAdapter = true; overlay = false; };
               addr4 = "10.20.20.1/24";
               addr6 = "fd42:20:20::1/64";
               routes = {
