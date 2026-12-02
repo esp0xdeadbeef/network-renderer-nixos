@@ -54,7 +54,14 @@ let
     let
       matches = lib.filter (endpoint: endpoint.name == providerName) ownershipEndpoints;
     in
-    if builtins.length matches > 0 then (builtins.head matches).tenant else null;
+    # ONE ENDPOINT PER PROVIDER NAME, OR NO ANSWER.
+    #
+    # `length > 0 then (builtins.head matches).tenant` answered with the first
+    # endpoint whenever several shared a provider name -- a tenant the model never
+    # assigned to that provider, chosen by list order. Two endpoints with one name
+    # are a conflict; the lookup returns null, which the caller already handles
+    # (FS-310-HDS-010-SDS-010-SMS-120).
+    if builtins.length matches == 1 then (builtins.head matches).tenant else null;
 in
 {
   serviceInterfacesByName = builtins.listToAttrs (
