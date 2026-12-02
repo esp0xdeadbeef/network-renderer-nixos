@@ -35,10 +35,38 @@ nix_eval_true_or_fail "provider-overlay-interface-not-materialized" env \
             modules = [ rendered.config ];
           }).config;
         networks = evaluated.systemd.network.networks;
-        providerRouteServices =
-          lib.filterAttrs
-            (name: _value: lib.hasPrefix "s88-provider-route" name)
-            (evaluated.systemd.services or { });
+        services = evaluated.systemd.services or { };
+        namesWithPrefix = prefix: lib.filter (name: lib.hasPrefix prefix name) (builtins.attrNames services);
+        # THE PROVIDER WORK IS A SERVICE, AND WHICH SERVICE IT IS MATTERS.
+        #
+        # This test asked for two `s88-provider-route-*` services. That list no
+        # longer exists for this fixture, on purpose: d0bb2cd2 (FS-370-HDS-010-
+        # SDS-010-SMS-130) stops the provider-created route list from installing a
+        # gateway-less policy-table default, because the lease installs it. The
+        # overlay routes here are exactly those defaults, so there is nothing
+        # for a route service to do -- while the interface and the 66 policy rules
+        # on it are still the provider side, and they are what the renderer must
+        # create before traffic can use nebula1.
+        providerInterfaceServices = namesWithPrefix "s88-provider-interface";
+        providerPolicyRuleServices = namesWithPrefix "s88-provider-policy-rule";
+        providerRouteServices = namesWithPrefix "s88-provider-route";
+        # THE EXCLUSION ITSELF, AS A NEGATIVE: a provider route that installs
+        # 0.0.0.0/0 or ::/0 without a next hop is the on-link default d0bb2cd2
+        # removed. Read from the generated script, so a re-introduction fails here
+        # rather than on a lab host.
+        installsOnLinkDefault =
+          name:
+          let
+            script = services.${name}.serviceConfig.ExecStart or "";
+            path = if builtins.isString script then builtins.head (lib.splitString " " script) else "";
+            body =
+              if builtins.isString path && lib.hasPrefix "/nix/store" path then
+                builtins.readFile path
+              else
+                "";
+          in
+          (lib.hasInfix "0.0.0.0/0" body && !(lib.hasInfix " via " body))
+          || (lib.hasInfix "::/0" body && !(lib.hasInfix " via " body));
         nftRules = evaluated.networking.nftables.ruleset or "";
         extraVethNames = builtins.attrNames (rendered.extraVeths or { });
         interfaceNames = builtins.attrNames (runtimeTarget.interfaces or { });
@@ -48,7 +76,9 @@ nix_eval_true_or_fail "provider-overlay-interface-not-materialized" env \
         && !(builtins.any hasOverlayName extraVethNames)
         && !(networks ? "10-overlay-west")
         && !(networks ? "10-overlay-east-west")
-        && (builtins.length (builtins.attrNames providerRouteServices)) >= 2
+        && builtins.length providerInterfaceServices >= 1
+        && builtins.length providerPolicyRuleServices >= 2
+        && !(builtins.any installsOnLinkDefault providerRouteServices)
         && lib.hasInfix "iifname \"nebula1\" accept" nftRules
         # Stateful returns over the overlay are authorized once for the forward
         # chain (ct state established,related accept) rather than per interface
