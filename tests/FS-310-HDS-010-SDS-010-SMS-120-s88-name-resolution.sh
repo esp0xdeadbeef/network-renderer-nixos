@@ -179,9 +179,24 @@ exclusion_patterns=(
 
 # ---------------------------------------------------------------------------
 # P4 -- a lookup that continues with a wrong answer.
+#
+# `builtins.head matches` is only a defect when nothing before it proves the
+# match is UNIQUE. `if builtins.length matches == 1 then builtins.head matches
+# else null` admits exactly one answer and refuses ambiguity, which is what the
+# rule asks for; the earlier version of this predicate grepped the `head` alone
+# and reported 24 sites, several of them already guarded that way. A detector
+# that reports a correct lookup trains its reader to ignore it, and the debt it
+# hides is the one that matters.
+#
+# The guard is looked for in the statement that owns the `head`: the preceding
+# lines, stopping at a blank line or at the start of another binding. `matches ==
+# [ ]` is NOT accepted -- it proves the lookup is non-empty, not that it is
+# unambiguous, and a first match out of two is exactly the defect.
 # ---------------------------------------------------------------------------
+# A lookup that answers with its own input (`interfaceMap.${name} or null`) is a
+# separate shape: the `or null` can never be reached for a queried name, so the
+# "not there, keep the name" branch is dead code that reads as a fallback.
 ambiguous_lookup_patterns=(
-  'builtins\.head\s+matches'
   # An impossible-key guard in a lookup that answers with the input itself:
   # `interfaceMap.${name} or null` can never be absent for a level-0 queried
   # name, because a missing attribute would already have thrown. The `or null`
@@ -278,6 +293,35 @@ scan_role_from_source_kind() {
 }
 
 # ---------------------------------------------------------------------------
+# P4 -- `builtins.head matches` with no uniqueness guard in its own statement.
+#
+# Implemented in awk over each file so the guard can be looked for in context;
+# grep cannot express "this line, unless the enclosing statement tested for
+# exactly one". Emits the same TAB-separated shape as scan_patterns, so the
+# seeded negatives and the tree scan run the same code.
+# ---------------------------------------------------------------------------
+scan_ambiguous_lookup() {
+  local root="$1"
+  while IFS= read -r file; do
+    awk -v rel="$(rel_path "${file}")" '
+      { line[NR] = $0 }
+      END {
+        for (i = 1; i <= NR; i++) {
+          if (line[i] !~ /builtins\.head[[:space:]]+matches/) continue
+          if (line[i] ~ /^[[:space:]]*#/) continue
+          guarded = 0
+          for (j = i; j >= 1 && i - j <= 8; j--) {
+            if (j != i && (line[j] ~ /^[[:space:]]*$/ || line[j] ~ /=[[:space:]]*$/)) break
+            if (line[j] ~ /(builtins\.)?length[[:space:]]+matches[[:space:]]*==[[:space:]]*1/) guarded = 1
+            if (line[j] ~ /matches[[:space:]]*==[[:space:]]*1/) guarded = 1
+          }
+          if (!guarded) printf "ambiguous-lookup\t%s:%d\t%s\n", rel, i, line[i]
+        }
+      }' "${file}"
+  done < <(nix_sources "${root}")
+}
+
+# ---------------------------------------------------------------------------
 # P0 -- the inventory. Every resolver site, whatever its shape, is printed so a
 # reader can see what the tree does before reading what it does not.
 # ---------------------------------------------------------------------------
@@ -312,8 +356,10 @@ let
   overlayNames = lib.filter (name: lib.hasPrefix "overlay" name) (builtins.attrNames interfaces);
   # membership by exclusion (P2)
   lanNames = lib.filter (name: interfaces.${name}.sourceKind != "wan") (builtins.attrNames interfaces);
-  # an ambiguous lookup that continues (P4)
+  # an ambiguous lookup that continues (P4) -- must be reported
   resolved = if matches == [ ] then null else builtins.head matches;
+  # the same lookup with the uniqueness guard (P4) -- must NOT be reported
+  resolvedOnce = if builtins.length matches == 1 then builtins.head matches else null;
   # a token that did not resolve is passed through (P5)
   tokens = map (token: if builtins.hasAttr token interfaces then [ token ] else [ token ]) [ "eth0" ];
   # an authority defaulted on (P6)
@@ -333,11 +379,24 @@ seeded_hits="${tmp_dir}/seeded-hits.tsv"
   scan_patterns "${seeded_root}" "role-from-name" "${name_derived_patterns[@]}"
   scan_patterns "${seeded_root}" "membership-by-exclusion" "${exclusion_patterns[@]}"
   scan_patterns "${seeded_root}" "ambiguous-lookup" "${ambiguous_lookup_patterns[@]}"
+  scan_ambiguous_lookup "${seeded_root}"
   scan_patterns "${seeded_root}" "token-passthrough" "${passthrough_patterns[@]}"
   scan_patterns "${seeded_root}" "authority-default" "${authority_patterns[@]}"
   scan_patterns "${seeded_root}" "identity-split" "${identity_split_patterns[@]}"
 } >>"${seeded_hits}" || true
 seeded_rules="$(cut -f1 "${seeded_hits}" | sort -u | tr '\n' ' ')"
+
+# THE GUARDED LOOKUP MUST NOT BE REPORTED. The seeded fixture carries the same
+# `builtins.head matches` twice: once with no uniqueness test (a defect) and once
+# behind `builtins.length matches == 1` (correct). A detector that reports both
+# is measuring the spelling `head`, not the rule, and would fail every correctly
+# guarded lookup in the tree.
+if grep -q "resolvedOnce" "${seeded_hits}"; then
+  report_issue "SEED-ambiguous-lookup-guarded" \
+    "the ambiguous-lookup predicate reported a lookup that proves exactly one match" \
+    "a detector that flags the guarded form cannot distinguish a defect from a correct lookup" \
+    "tests/FS-310-HDS-010-SDS-010-SMS-120-s88-name-resolution.sh -> seeded fixture"
+fi
 
 for rule in role-from-sourcekind role-from-name membership-by-exclusion ambiguous-lookup token-passthrough authority-default identity-split; do
   if ! cut -f1 "${seeded_hits}" | grep -qx "${rule}"; then
@@ -367,6 +426,7 @@ hits="${tmp_dir}/hits.tsv"
   scan_patterns "${repo_root}" "role-from-name" "${name_derived_patterns[@]}"
   scan_patterns "${repo_root}" "membership-by-exclusion" "${exclusion_patterns[@]}"
   scan_patterns "${repo_root}" "ambiguous-lookup" "${ambiguous_lookup_patterns[@]}"
+  scan_ambiguous_lookup "${repo_root}"
   scan_patterns "${repo_root}" "token-passthrough" "${passthrough_patterns[@]}"
   scan_patterns "${repo_root}" "authority-default" "${authority_patterns[@]}"
   scan_patterns "${repo_root}" "identity-split" "${identity_split_patterns[@]}"
