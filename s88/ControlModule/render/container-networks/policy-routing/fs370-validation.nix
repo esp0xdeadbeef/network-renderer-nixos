@@ -113,14 +113,23 @@ let
       && ((prefix.gateway or null) == null || (route.Gateway or null) == prefix.gateway)
     ) (entriesForInterface routesByInterface lane.accessInterface);
 
+  # ONE PREFIX, ONE ROUTE -- OR IT IS NOT AN ANSWER.
+  #
+  # `actualRouteFor` returned the first route whose Destination matched the prefix.
+  # Two routes carrying one destination is exactly the condition this validation
+  # exists to report, and `builtins.head` turned it into whichever came first in
+  # attribute order, so the diagnostic below could name a route the model did not
+  # choose. The matches are kept apart so the message can say "ambiguous".
+  routeMatchesFor =
+    routesByInterface: prefix:
+    lib.filter (route: (route.Destination or null) == prefix.prefix) (indexedEntries routesByInterface);
+
   actualRouteFor =
     routesByInterface: prefix:
     let
-      matches = lib.filter (route: (route.Destination or null) == prefix.prefix) (
-        indexedEntries routesByInterface
-      );
+      matches = routeMatchesFor routesByInterface prefix;
     in
-    if matches == [ ] then null else builtins.head matches;
+    if builtins.length matches == 1 then builtins.head matches else null;
 
   reverseRulePresent =
     ruleset: lane:
@@ -191,12 +200,15 @@ rec {
       routeFailureFor =
         lane: prefix:
         let
+          matches = routeMatchesFor routesByInterface prefix;
           actual = actualRouteFor routesByInterface prefix;
           actualText =
-            if actual == null then
+            if builtins.length matches == 1 then
+              "${actual._s88OutputInterface or "unknown"} via ${actual.Gateway or "none"}"
+            else if matches == [ ] then
               "missing"
             else
-              "${actual._s88OutputInterface or "unknown"} via ${actual.Gateway or "none"}";
+              "ambiguous (${toString (builtins.length matches)} routes carry this destination)";
         in
         throw "${traceId}: return-path route wrong-interface diagnostic for ${nodeName} lane ${lane.lane}: prefix ${prefix.prefix} expected interface ${lane.accessInterface} via ${prefix.gateway or "any"}, actual ${actualText}";
     in
