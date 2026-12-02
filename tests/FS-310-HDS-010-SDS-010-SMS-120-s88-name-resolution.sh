@@ -322,13 +322,22 @@ scan_ambiguous_lookup() {
       { line[NR] = $0 }
       END {
         for (i = 1; i <= NR; i++) {
-          if (line[i] !~ /builtins\.head[[:space:]]+matches/) continue
+          # THE GUARD IS THE ONE FOR THIS VARIABLE. `builtins.head matches` is a
+          # PREFIX of `builtins.head matchesByAdjacency`, so a pattern for the bare
+          # name matched every variable that starts with it while the guard pattern
+          # (`length matches == 1`) did not match `length matchesByAdjacency == 1`.
+          # Three correctly guarded lookups in transit-adjacency.nix were reported
+          # that way. The variable is now read from the line and both the hit and
+          # the guard are matched on the whole identifier.
+          if (!match(line[i], /builtins\.head[[:space:]]+matches[A-Za-z0-9_]*/)) continue
           if (line[i] ~ /^[[:space:]]*#/) continue
+          headvar = substr(line[i], RSTART, RLENGTH)
+          sub(/^builtins\.head[[:space:]]+/, "", headvar)
           guarded = 0
           for (j = i; j >= 1 && i - j <= 8; j--) {
             if (j != i && (line[j] ~ /^[[:space:]]*$/ || line[j] ~ /=[[:space:]]*$/)) break
-            if (line[j] ~ /(builtins\.)?length[[:space:]]+matches[[:space:]]*==[[:space:]]*1/) guarded = 1
-            if (line[j] ~ /matches[[:space:]]*==[[:space:]]*1/) guarded = 1
+            if (line[j] ~ ("(builtins\\.)?length[[:space:]]+" headvar "[[:space:]]*==[[:space:]]*1")) guarded = 1
+            if (line[j] ~ ("^") && line[j] ~ ("(^|[^A-Za-z0-9_])" headvar "[[:space:]]*==[[:space:]]*1")) guarded = 1
           }
           if (!guarded) printf "ambiguous-lookup\t%s:%d\t%s\n", rel, i, line[i]
         }
@@ -375,6 +384,10 @@ let
   resolved = if matches == [ ] then null else builtins.head matches;
   # the same lookup with the uniqueness guard (P4) -- must NOT be reported
   resolvedOnce = if builtins.length matches == 1 then builtins.head matches else null;
+  # a guarded lookup over a DIFFERENT `matches*` variable (P4) -- must NOT be
+  # reported either: `head matches` is a prefix of `head matchesByLink`, and the
+  # guard names the variable it guards
+  resolvedByLink = if builtins.length matchesByLink == 1 then builtins.head matchesByLink else null;
   # a token that did not resolve is passed through (P5)
   tokens = map (token: if builtins.hasAttr token interfaces then [ token ] else [ token ]) [ "eth0" ];
   # an authority defaulted on (P6)
@@ -417,6 +430,13 @@ if grep -qE "v6Parts|emittedTable" "${seeded_hits}"; then
   report_issue "SEED-identity-split-scope" \
     "the identity-split predicate reported an address/prefix or an emitted-artifact split" \
     "the row forbids recovering a model field from an identity, not splitting a value the renderer computed" \
+    "tests/FS-310-HDS-010-SDS-010-SMS-120-s88-name-resolution.sh -> seeded fixture"
+fi
+
+if grep -q "resolvedByLink" "${seeded_hits}"; then
+  report_issue "SEED-ambiguous-lookup-variable" \
+    "the ambiguous-lookup predicate reported a lookup guarded on a different matches* variable" \
+    "a pattern for the bare name matches every variable that starts with it, and the guard for the longer name is not seen" \
     "tests/FS-310-HDS-010-SDS-010-SMS-120-s88-name-resolution.sh -> seeded fixture"
 fi
 
