@@ -22,10 +22,15 @@ let
       ) interfaceNames;
       matches = if byName != [ ] then byName else byTable;
     in
-    if builtins.length matches >= 1 then
+    # ONE INTERFACE OR A NAMED FAILURE. `length >= 1 then head` answered with the
+    # first of several and hid the conflict; a selection that resolves to two
+    # interfaces is not resolvable, and the message says which.
+    if builtins.length matches == 1 then
       builtins.head matches
+    else if matches == [ ] then
+      throw "${traceId}: target-originated selection does not resolve to a rendered interface"
     else
-      throw "${traceId}: target-originated selection does not resolve to a rendered interface";
+      throw "${traceId}: target-originated selection resolves to ${toString (builtins.length matches)} rendered interfaces; the renderer will not choose one";
 
   _shape =
     if absent then
