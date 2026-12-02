@@ -33,11 +33,21 @@ let
     else
       null;
 
+  # AN ENTRY BELONGS TO THE INTERFACE IT IS KEYED BY, NOT TO ONE WHOSE NAME ENDS
+  # WITH THE SAME TEXT.
+  #
+  # This matched `name == interfaceName || hasSuffix "-${interfaceName}" name`, so a
+  # systemd unit called `10-ens5` answered for the interface `ens5`, and any other
+  # unit that happened to end with `-ens5` would have too. Both maps this reads are
+  # already keyed by the RENDERED interface name (`normalizeRulesByRenderedInterface`
+  # and `normalizeRoutesByRenderedInterface` in this file), and `lane.accessInterface`
+  # is a rendered name (`interfaceKeyForRenderedName` below is called with it as one),
+  # so the exact key is the lookup -- the suffix rule only added ambiguous answers.
+  # FS-310-HDS-010-SDS-010-SMS-120: a name that resolves to no record is not matched
+  # to the nearest name that does.
   interfaceKeysFor =
     byInterface: interfaceName:
-    lib.filter (name: name == interfaceName || lib.hasSuffix "-${interfaceName}" name) (
-      builtins.attrNames byInterface
-    );
+    lib.filter (name: name == interfaceName) (builtins.attrNames byInterface);
 
   entriesForInterface =
     byInterface: interfaceName:
