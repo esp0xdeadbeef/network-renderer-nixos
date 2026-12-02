@@ -112,6 +112,13 @@ let
       map (entry: entry.name) (lib.filter (entry: builtins.elem token entry.refs) interfaceEntries)
     );
 
+  # A TOKEN THAT RESOLVES TO NO MODELLED INTERFACE IS NOT AN INTERFACE.
+  #
+  # This returned the token itself when nothing matched, so a forwarding rule that
+  # named an interface the bundle never published still produced a pair whose source
+  # or target was that raw string -- a rule no canonical record backs, and one the
+  # platform silently drops. FS-310-HDS-010-SDS-010-SMS-120: the renderer does not
+  # forward a token it could not resolve.
   resolveInterfaceTokens =
     tokens:
     sortedStrings (
@@ -119,7 +126,11 @@ let
         (
           token:
           let matches = namesForInterfaceToken token;
-          in if matches != [ ] then matches else [ token ]
+          in
+          if matches != [ ] then
+            matches
+          else
+            throw "FS-310-HDS-010-SDS-010-SMS-120: forwarding interface token '${token}' resolves to no modeled interface on this target; the renderer must not forward an unbacked name"
         )
         (asStringList tokens)
     );
