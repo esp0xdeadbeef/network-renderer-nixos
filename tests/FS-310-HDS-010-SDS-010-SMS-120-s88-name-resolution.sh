@@ -345,6 +345,18 @@ scan_ambiguous_lookup() {
             # `else if length <var> > 1 then throw` is the same guard from the other
             # side: the head below it is reached only with one match.
             if (line[j] ~ ("(builtins\\.)?length[[:space:]]+" headvar "[[:space:]]*>[[:space:]]*1")) guarded = 1
+            # A PRECEDENCE SELECT IS NOT A MATCH SET. `matches = lib.filter
+            # isNonEmptyAttrs candidates; ... builtins.head matches` picks the first
+            # non-empty LAYER of an ordered cascade -- there is no name to resolve and
+            # no second candidate to be ambiguous with. Measured in
+            # communication-contract/normalize.nix (`firstNonEmptyAttrs`), which the
+            # predicate reported as a defect. The definition of the variable decides:
+            # a filter over emptiness/attrs-ness is a precedence list, a filter over a
+            # name or identity is a match set.
+            if (j != i && line[j] ~ ("^[[:space:]]*" headvar "[[:space:]]*=")) {
+              def = line[j] (j < NR ? " " line[j+1] : "")
+              if (def ~ /lib\.filter[[:space:]]+(isNonEmpty|isAttrs|builtins\.isAttrs|.*!= \{ \})/) guarded = 1
+            }
             if (line[j] ~ ("^") && line[j] ~ ("(^|[^A-Za-z0-9_])" headvar "[[:space:]]*==[[:space:]]*1")) guarded = 1
           }
           if (!guarded) printf "ambiguous-lookup\t%s:%d\t%s\n", rel, i, line[i]
@@ -400,6 +412,13 @@ let
   # with exactly one match
   resolvedOrThrow =
     if builtins.length matches != 1 then throw "not exactly one" else builtins.head matches;
+  # a precedence select over an ordered layer list (P4) -- must NOT be reported: the
+  # filter tests emptiness, not a name, so there is no match to be ambiguous about
+  precedenceSelect =
+    let
+      firstNonEmpty = lib.filter (candidate: candidate != { }) layers;
+    in
+    if firstNonEmpty == [ ] then { } else builtins.head firstNonEmpty;
   # a token that did not resolve is passed through (P5)
   tokens = map (token: if builtins.hasAttr token interfaces then [ token ] else [ token ]) [ "eth0" ];
   # an authority defaulted on (P6)
