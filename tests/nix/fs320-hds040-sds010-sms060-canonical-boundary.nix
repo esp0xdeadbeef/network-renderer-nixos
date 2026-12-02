@@ -16,12 +16,25 @@ let
       data.example.site.runtimeTargets.core-1 = {
         role = "core";
         roleName = "core";
-        interfaces = {
+        # THE PRODUCER PUBLISHES REALIZED INTERFACES, NOT MODELLED ONES.
+        #
+        # `canonicalRuntimeTargets.targets[].interfaces` is a projection of
+        # `effectiveRuntimeRealization.interfaces` (network-control-plane-model
+        # src/cpm/canonical-runtime-targets.nix). The fixture put them at the
+        # target's top level, so the canonical record published none and every
+        # role check read "no interfaces" -- the guard was measuring its own
+        # fixture, not the renderer.
+        # `interfaceClass` is the modelled class `canonical-interfaces.nix`
+        # publishes an IANA type from; without it the interface is not
+        # publishable at all. This fixture asserts role resolution, not the class
+        # set, so each interface carries an empty class record.
+        effectiveRuntimeRealization.interfaces = {
           "eth-wan" = {
             runtimeIfName = "eth-wan";
             renderedIfName = "eth-wan";
             sourceKind = "wan";
             wan = true;
+            interfaceClass = { };
             explicit = {
               explicitWan = true;
               explicitTransit = false;
@@ -39,6 +52,7 @@ let
             renderedIfName = "eth-lan";
             sourceKind = "tenant";
             localAdapter = true;
+            interfaceClass = { };
             explicit = {
               explicitWan = false;
               explicitTransit = false;
@@ -56,6 +70,7 @@ let
             renderedIfName = "eth-transit";
             sourceKind = "p2p";
             transit = true;
+            interfaceClass = { };
             explicit = {
               explicitWan = false;
               explicitTransit = true;
@@ -73,6 +88,7 @@ let
             renderedIfName = "eth-uplink";
             sourceKind = "wan";
             uplink = true;
+            interfaceClass = { };
             explicit = {
               explicitWan = false;
               explicitTransit = false;
@@ -86,7 +102,7 @@ let
             };
           };
         };
-        forwarding = {
+        forwardingIntent = {
           wanInterfaces = [ "eth-wan" ];
           lanInterfaces = [ "eth-lan" ];
           transitInterfaces = [ "eth-transit" ];
@@ -136,7 +152,15 @@ let
 
   canonicalTargets = validated.canonical.canonicalRuntimeTargets.targets or [ ];
   targetEntry = lib.findFirst (entry: (entry.target or null) == "core-1") null canonicalTargets;
-  runtimeTarget = if targetEntry == null then { } else targetEntry.facts or { };
+  # THE TARGET RECORD IS FLAT AND NAMED; THERE IS NO `facts` BLOB TO OPEN.
+  #
+  # The producer used to publish the whole modelled target under `facts` and the
+  # named projection beside it. FS-310-HDS-040-SDS-010-SMS-100 forbids reading a
+  # whole-node blob to reach a field the contract did not name, so `facts` is
+  # gone (network-control-plane-model src/cpm/canonical-runtime-targets.nix), and
+  # this fixture read `{}` from it -- which turned every role check into "no
+  # interfaces" instead of a failure with a cause.
+  runtimeTarget = if targetEntry == null then { } else targetEntry;
 
   common = import (repoRoot + "/s88/ControlModule/firewall/lookup/forwarding-intent/common.nix") {
     inherit lib;

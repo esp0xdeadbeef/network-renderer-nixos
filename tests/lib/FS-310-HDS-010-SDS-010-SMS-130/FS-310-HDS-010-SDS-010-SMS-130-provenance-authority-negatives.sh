@@ -533,7 +533,6 @@ if env REPO_ROOT="${repo_root}" nix eval \
           isPolicyDownstreamInterface = _: false;
           isAccessHostInterface = _: false;
           isDownstreamSelectorAccessInterface = _: false;
-          laneAccessForRenderedName = _: null;
           hasAcceptForwardingRule = _: _: false;
           sourceReachabilityRoutes = { routeFor = _: _: null; matchesInterfaceOrigin = _: _: false; };
           sourcePrefixes = { forInterface = _: emptyScope; };
