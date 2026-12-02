@@ -65,7 +65,12 @@ let
           || (runtimeTargetName != null && runtimeTargetName == (runtimeTarget.name or null))
         )
         runtimeBindings;
-      binding = if matches == [ ] then null else builtins.head matches;
+      # ONE BINDING, OR NO ANSWER. Two runtime bindings that both claim this node
+      # (by logical node name and by runtime target name) are a modelling conflict,
+      # and `builtins.head` resolved it by binding order -- a fact the model did not
+      # state (FS-310-HDS-010-SDS-010-SMS-120). Ambiguity answers null, the same
+      # closed answer as "no binding", so the caller's existing failure path applies.
+      binding = if builtins.length matches == 1 then builtins.head matches else null;
       candidates =
         if binding == null then
           [ ]
