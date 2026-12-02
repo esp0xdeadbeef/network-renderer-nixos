@@ -241,6 +241,7 @@ let
     inherit (interfaceView) interfaceNames renderedInterfaceNames;
     inherit canonicalPolicyRoutesByInterface modelledTenantPrefixes;
     inherit canonicalTenantLaneTableByInterface;
+    canonicalTenantLaneFamilyTableByInterface = canonicalRouteProjection.laneFamilyTableByInterface;
     inherit relationEgressInterfaces;
     skipInterfaceNames = builtins.attrNames (pppoeVlanBridge.bridgeInterfaces or { });
     inherit (routeRender)
@@ -446,7 +447,8 @@ let
         else
           (builtins.head any_).tableId;
 
-      laneLaneTableByInterface =
+      targetLabel = if selfRuntimeTarget == null then "unknown" else selfRuntimeTarget;
+      laneLaneTableProjection =
         let
           entries = map (
             ifName:
@@ -454,14 +456,24 @@ let
               laneRef = (interfaces.${ifName}.backingRef or { }).lane or { };
               laneAccess = laneRef.access or null;
               laneTableId = laneRef.tableId or null;
-              modeledTablesForLane = lib.unique (
-                map (x: x.tableId) (
-                  builtins.filter (x: ((x.facts or { }).lane.access or null) == laneAccess) laneDefaults
-                )
-              );
+              localLaneDefaults = builtins.filter (
+                x: ((x.facts or { }).lane.access or null) == laneAccess
+              ) laneDefaults;
+              modeledTablesForLane = lib.unique (map (x: x.tableId) localLaneDefaults);
+              # Evidence for the guard: how many routes this render looked at, and
+              # their families, so a mismatch names the data it compared.
+              laneDefaultEvidence =
+                "mine=${toString (builtins.length mine)} defaults=${toString (builtins.length laneDefaults)}"
+                + " local=${toString (builtins.length localLaneDefaults)}"
+                + " families=${builtins.concatStringsSep "," (lib.unique (map (x: toString (x.family or "?")) localLaneDefaults))}";
             in
             {
               name = ifName;
+              familyValue =
+                let
+                  fam = laneRef.policyRoutingFamilyTable or { };
+                in
+                if builtins.isAttrs fam then fam else { };
               value =
                 if !(builtins.isString laneAccess) || laneAccess == "" then
                   null
@@ -471,17 +483,28 @@ let
                 then
                   null
                 else if !(builtins.isInt laneTableId) then
-                  throw "FS-310-HDS-010-SDS-010-SMS-120: lane '${laneAccess}' on interface '${ifName}' carries no lane.tableId; the canonical bundle must publish the lane's policy table and the renderer must not elect one from route facts"
+                  throw "FS-310-HDS-010-SDS-010-SMS-120: lane '${laneAccess}' on interface '${ifName}' (target '${targetLabel}') carries no lane.tableId; the canonical bundle must publish the lane's policy table and the renderer must not elect one from route facts"
                 else if modeledTablesForLane == [ ] then
-                  throw "FS-310-HDS-010-SDS-010-SMS-120: lane '${laneAccess}' on interface '${ifName}' publishes tableId ${toString laneTableId}, but no modeled canonical route installs a default in a lane on '${laneAccess}'; the lane's table and the lane's routes must come from the same canonical facts"
+                  throw "FS-310-HDS-010-SDS-010-SMS-120: lane '${laneAccess}' on interface '${ifName}' (target '${targetLabel}') publishes tableId ${toString laneTableId}, but no modeled canonical route installs a default in a lane on '${laneAccess}'; the lane's table and the lane's routes must come from the same canonical facts"
                 else if lib.elem laneTableId modeledTablesForLane then
                   laneTableId
                 else
-                  throw "FS-310-HDS-010-SDS-010-SMS-120: lane '${laneAccess}' on interface '${ifName}' publishes tableId ${toString laneTableId}, but the modeled canonical routes for that lane install tables ${builtins.concatStringsSep "," (map toString modeledTablesForLane)}; the renderer will not reconcile the two by choosing one";
+                  throw "FS-310-HDS-010-SDS-010-SMS-120: lane '${laneAccess}' on interface '${ifName}' (target '${targetLabel}') publishes tableId ${toString laneTableId}, but the modeled canonical routes for that lane install tables ${builtins.concatStringsSep "," (map toString modeledTablesForLane)} (${laneDefaultEvidence}); the renderer will not reconcile the two by choosing one";
             }
           ) (builtins.attrNames interfaces);
         in
-        builtins.listToAttrs (builtins.filter (e: e.value != null) entries);
+        {
+          byInterface = builtins.listToAttrs (builtins.filter (e: e.value != null) entries);
+          # Per-family lane tables for the rule builder: null means the lane has no
+          # exit default for that family, so no rule may be built for it
+          # (FS-540-045 keeps family cardinality independent; measured on the
+          # cobalt HAT bundle 2026-12-02, where the access-clients uplink tables
+          # had an IPv6 default and no IPv4 default).
+          familyByInterface = builtins.listToAttrs (
+            map (e: { inherit (e) name; value = e.familyValue; })
+              (builtins.filter (e: e.value != null && e.familyValue != { }) entries)
+          );
+        };
     in
     {
       byInterface = lib.mapAttrs (_: es: builtins.map (e: e.route) es) (lib.groupBy (e: e._ifName) keyed);
@@ -564,7 +587,8 @@ let
             _: only.tableId
           );
 
-      inherit laneLaneTableByInterface;
+      laneLaneTableByInterface = laneLaneTableProjection.byInterface;
+      laneFamilyTableByInterface = laneLaneTableProjection.familyByInterface;
     };
 
   canonicalPolicyRoutesByInterface = canonicalRouteProjection.byInterface;

@@ -3,6 +3,7 @@
   containerModel,
   canonicalPolicyRoutesByInterface ? { },
   canonicalTenantLaneTableByInterface ? { },
+  canonicalTenantLaneFamilyTableByInterface ? { },
   modelledTenantPrefixes ? [ ],
 
   relationEgressInterfaces ? [ ],
@@ -250,6 +251,21 @@ let
           interfaceName = renderedInterfaceNames.${ifName};
 
           canonicalTenantLaneTable = canonicalTenantLaneTableByInterface.${ifName} or null;
+          # Per-family lane tables: a lane whose exit exists for one family only
+          # must not get a rule for the other (FS-540-045 family cardinality;
+          # measured on the cobalt HAT bundle 2026-12-02: access-clients uplink
+          # tables carried an IPv6 default and no IPv4 default).
+          canonicalTenantLaneFamilyTable =
+            let
+              fam = canonicalTenantLaneFamilyTableByInterface.${ifName} or { };
+            in
+            if builtins.isAttrs fam then fam else { };
+          laneFamilyRule = family: tableId: {
+            Family = family;
+            IncomingInterface = interfaceName;
+            Priority = canonicalTenantLaneTable + 20000;
+            Table = tableId;
+          };
           dropDerivedDefault = route: canonicalTenantLaneTable != null && isDefaultRoute route;
 
           dhcpOwnsDefault = isDynamicallyAddressed iface;
@@ -447,13 +463,26 @@ let
               );
               routingPolicyRules =
                 (policyRoutingByInterface.rules.${ifName} or [ ])
-                ++ lib.optional (canonicalTenantLaneTable != null) {
-                  Family = "both";
-                  IncomingInterface = interfaceName;
+                ++ lib.optionals (canonicalTenantLaneTable != null) (
+                  let
+                    table4 = canonicalTenantLaneFamilyTable."4" or null;
+                    table6 = canonicalTenantLaneFamilyTable."6" or null;
+                  in
+                  if table4 != null && table6 != null && table4 == table6 then
+                    # Symmetric lane: one rule for both families, as before.
+                    [
+                      {
+                        Family = "both";
+                        IncomingInterface = interfaceName;
 
-                  Priority = canonicalTenantLaneTable + 20000;
-                  Table = canonicalTenantLaneTable;
-                }
+                        Priority = canonicalTenantLaneTable + 20000;
+                        Table = canonicalTenantLaneTable;
+                      }
+                    ]
+                  else
+                    lib.optional (table4 != null) (laneFamilyRule "ipv4" table4)
+                    ++ lib.optional (table6 != null) (laneFamilyRule "ipv6" table6)
+                )
                 ++
                   map
                     (destination: {
