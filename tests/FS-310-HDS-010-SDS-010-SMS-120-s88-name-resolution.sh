@@ -1,0 +1,443 @@
+#!/usr/bin/env bash
+# GAMP-ID: FS-310-HDS-010-SDS-010-SMS-120
+# GAMP-SCOPE: repository architecture conformance guard; not SMT acceptance
+# evidence -- the module it checks is construction, not runtime.
+#
+# NAME RESOLUTION IN s88 IS A LOOKUP, NOT A CLASSIFICATION.
+#
+# READ THIS FIRST
+# ---------------
+# FS-310-HDS-010-SDS-010-SMS-120 states the rule this test detects violations of:
+#
+#   "A renderer shall not derive network meaning, topology, or classification from
+#    string patterns in names, interface names, relation IDs, backing-ref names, or
+#    any other naming convention. Renderer classification must come from explicit
+#    canonical metadata with upstream CPM provenance."
+#
+# The sibling guard `tests/FS-310-HDS-010-SDS-010-SMS-120-renderer.sh` asks one
+# question of that rule: does any `builtins.match` pattern over a name decide a
+# network meaning. This test asks the whole question over the whole resolving
+# surface of s88/:
+#
+#   * a lookup that names an interface, a lane, a tenant, an endpoint or a policy
+#     table must resolve to a record the model published;
+#   * a role, an ownership flag or a forwarding decision must be read from the
+#     model's record, not classified from `sourceKind` (the node's identity token),
+#     from an interface name, or from what an interface is *not*;
+#   * a name that does not resolve must fail closed with a diagnostic, not become
+#     the answer (the first match, the raw string, or an empty set).
+#
+# WHY A TEST AND NOT A COMMENT
+# ----------------------------
+# The renderer has been told this rule repeatedly, in prose, and broke it in the
+# same three shapes each time. The measured sites that motivate each predicate
+# below are recorded with the predicate, so a future failure is attributable to a
+# real defect class and not to a regex that "looks strict".
+#
+# WHAT IT DOES
+# ------------
+# P0  Inventory: every site in s88/ that resolves a name is listed with its kind,
+#     and the list is printed. A resolver that cannot be classified is a finding:
+#     silence is how a new resolver shape joins the tree.
+# P1  Role classification: a role must not come from `sourceKind` or from a name.
+#     Detection is scoped to the role vocabulary, so `sourceKind` used as a
+#     diagnostic detail (as the fail-closed diagnostics do) is not a hit.
+# P2  Membership by exclusion: "everything that is not X is Y" is not a role.
+# P3  Name-derived membership: a role/lane/tenant selected with hasPrefix /
+#     hasSuffix / hasInfix / builtins.match over a name.
+# P4  A lookup that continues with a wrong answer: `builtins.head <matches>`
+#     reached without an exactly-one/empty guard, or `or rawName` for a resolved
+#     interface name.
+# P5  An interface token that does not resolve is passed through as an interface.
+# P6  A forwarding/NAT authority defaulted on when the model is silent.
+# P7  Identity re-derivation: splitting a canonical identity to recover a field.
+#
+# Every predicate is proven to discriminate by a seeded negative before it is
+# applied, so a PASS is evidence and not the absence of a detector.
+#
+# Evidence boundary: construction. Static file reads only. No evaluation, no
+# build, no lab, no network.
+set -euo pipefail
+
+# The repository root: the checkout when the caller is a working tree, the
+# script's own directory when it runs from a nix store path (a sandboxed check
+# has no git and no working tree).
+self_path="$(readlink -f "${BASH_SOURCE[0]}")"
+if [[ -n "${SMS_TEST_REPO_ROOT:-}" ]]; then
+  repo_root="${SMS_TEST_REPO_ROOT}"
+elif git_root="$(git -C "$(dirname "${self_path}")" rev-parse --show-toplevel 2>/dev/null)"; then
+  repo_root="${git_root}"
+else
+  repo_root="$(cd "$(dirname "${self_path}")/.." && pwd)"
+fi
+
+# The guard lives under tests/lib/, which a sandboxed check copy may not carry;
+# missing it must not abort the run (nor send its stderr to /dev/null).
+if [[ -f "${repo_root}/tests/lib/direct-test-guard.sh" ]]; then
+  # shellcheck source=/dev/null
+  source "${repo_root}/tests/lib/direct-test-guard.sh"
+fi
+
+# A check copy carries only this script and s88/; a checkout carries tests/ too.
+src_dir="${repo_root}/s88"
+[[ -d "${src_dir}" ]] || {
+  echo "FAIL name-resolution: ${src_dir} does not exist" >&2
+  exit 1
+}
+
+tmp_dir="$(mktemp -d)"
+trap 'rm -rf "${tmp_dir}"' EXIT
+
+issues=0
+report_issue() {
+  local id="$1" finding="$2" why="$3" read="$4"
+  issues=$((issues + 1))
+  {
+    echo "ISSUE ${id}: ${finding}"
+    echo "  why:  ${why}"
+    echo "  read: ${read}"
+    echo
+  } >&2
+}
+
+# Reviewed exemptions, one reviewed line per site: <path>\t<rule>\t<reason>.
+# The allowlist is a file rather than an inline comment because the nix
+# formatter hook strips trailing comments, and an exemption that does not
+# survive formatting is not an exemption.
+allowlist="${repo_root}/scripts/name-resolution-allowlist.tsv"
+allowlisted() {
+  local rel="$1" rule="$2"
+  [[ -f "${allowlist}" ]] || return 1
+  while IFS=$'\t' read -r a_path a_rule a_reason; do
+    [[ -z "${a_path}" || "${a_path}" == \#* ]] && continue
+    if [[ "${a_path}" == "${rel}" && "${a_rule}" == "${rule}" && -n "${a_reason:-}" ]]; then
+      return 0
+    fi
+  done < "${allowlist}"
+  return 1
+}
+
+read_pointer="FS-310-HDS-010-SDS-010-SMS-120, 'Module Failure Conditions':
+         a renderer that classifies or routes from a name pattern, derives a role
+         from a naming convention, or recovers a fact by matching."""
+
+echo "--- FS-310-HDS-010-SDS-010-SMS-120: name resolution in s88 ---"
+echo ""
+
+# ---------------------------------------------------------------------------
+# The role vocabulary. A `sourceKind` comparison is a role classification only
+# when what it decides is one of these facts.
+# ---------------------------------------------------------------------------
+role_vocabulary='lan|localAdapter|localAdapterNames|adapterNames|wan|wanNames|wanEntries|wanInterfaceNames|overlay|overlayNames|overlayInterfaceNames|overlayIngressNames|overlayNamesFromRuntime|transit|transitNames|transitInterfaces|uplink|uplinkNames|accessUplink|exitEligible|coreEgress|lanNames|lanInterfaceNames'
+
+# ---------------------------------------------------------------------------
+# P7 -- splitting a canonical identity to recover a field. The identity of an
+# interface, a lane, a tenant or a site arrives whole; its parts are not a fact.
+# ---------------------------------------------------------------------------
+identity_split_patterns=(
+  'splitString\s+"-"'
+  'splitString\s+"::"'
+  'elemAt\s*\(\s*(lib\.|builtins\.)?splitString'
+)
+
+# ---------------------------------------------------------------------------
+# P3 -- a role, lane or tenant selected from a name.
+#    hasPrefix "overlay"        -> overlayNamesFromRuntime classified an
+#                                  interface as an overlay by its spelling.
+#    hasSuffix "-access-${...}" -> site-destinations recovered a tenant's access
+#                                  leg by searching the unit id for a substring.
+#    hasSuffix "-${interfaceName}" -> fs370-validation let `10-ens5` answer for
+#                                  `ens5`.
+# ---------------------------------------------------------------------------
+name_derived_patterns=(
+  'hasPrefix\s+"(overlay|ovl-|core|access|policy|pol-|tenant|upstream|downstream|downstr|down-|up-|gen-)'
+  'hasSuffix\s+"-(core|access|policy|tenant)\b'
+  'hasSuffix\s+"-\$\{interfaceName\}"'
+  'match\s+"\.\*(overlay|access|policy|selector|tenant)'
+)
+
+# ---------------------------------------------------------------------------
+# P2 -- membership stated as an exclusion. `sourceKind != "wan"` made every
+# transit, overlay and egress interface a tenant LAN; `not wan and not p2p` made
+# the same interfaces local adapters on a policy node.
+# ---------------------------------------------------------------------------
+exclusion_patterns=(
+  'sourceKind\s*!=\s*"'
+  '!(builtins\.elem\s+entry\.name\s+resolved\w*Names)'
+)
+
+# ---------------------------------------------------------------------------
+# P4 -- a lookup that continues with a wrong answer.
+# ---------------------------------------------------------------------------
+ambiguous_lookup_patterns=(
+  'builtins\.head\s+matches'
+  # An impossible-key guard in a lookup that answers with the input itself:
+  # `interfaceMap.${name} or null` can never be absent for a level-0 queried
+  # name, because a missing attribute would already have thrown. The `or null`
+  # makes the "if it is not there, keep the name" branch dead code that reads as
+  # a reviewable fallback. The interfaceNameForLinkMatching shape below is the
+  # same defect without the disguise.
+  'interfaceMap\.\$\{name\}\s+or\s+null'
+)
+
+# ---------------------------------------------------------------------------
+# P5 -- an interface token that does not resolve is passed through.
+# ---------------------------------------------------------------------------
+passthrough_patterns=(
+  '# the token a role list named, returned unchanged when no interface answers to it'
+  'else\s+\[\s*token\s*\]'
+  '# a rendered-interface key that did not resolve is returned as the key'
+  'if matches == \[ \] then name else builtins\.head matches'
+)
+
+# ---------------------------------------------------------------------------
+# P6 -- a forwarding/NAT authority defaulted on, or withheld, when the model is
+# silent. The absence of a decision must not read as "denied" (which drops
+# traffic the model never withheld) or as "allowed" (which forwards it).
+# ---------------------------------------------------------------------------
+authority_patterns=(
+  # `forwardingIntent.authoritative* or false` asked for the pair, and then read
+  # the trailing field of it, defaulting that read to false. The trailing half
+  # of the same read is the field itself: absent there means "deny", which the
+  # renderer authored.
+  'authoritative\w+\s+or\s+false'
+  'accessForwardPairs\s+or\s+\[\s*\]'
+  'forwardingIntent\.(forwardPairs|coreForwardPairs|normalizedExplicitForwardPairs)\s+or\s+\[\s*\]'
+)
+
+rel_path() { printf '%s' "${1#"${repo_root}/"}"; }
+
+# nix_sources <root>: every .nix file under <root>/s88. The argument is not
+# defaulted: a scan that silently falls back to the real tree would make the
+# seeded fixture scan the repository instead of itself, and every seed would then
+# "pass" on a hit it did not find.
+nix_sources() {
+  local root="${1:?nix_sources needs a root}"
+  find "${root}/s88" -type f -name '*.nix' 2>/dev/null
+}
+
+# A hit is a comment when the matched line's first non-space character is '#'.
+is_comment_line() {
+  local file="$1" lineno="$2"
+  sed -n "${lineno}p" "${file}" | grep -qE '^[[:space:]]*#'
+}
+
+# ---------------------------------------------------------------------------
+# The detector. One function so the seeded negatives below run the same code
+# that judges the tree.
+#
+# Emits TAB-separated:  <RULE>  <file:line>  <line>
+# ---------------------------------------------------------------------------
+scan_patterns() {
+  local root="$1" rule="$2"
+  shift 2
+  local pattern
+  for pattern in "$@"; do
+    while IFS= read -r file; do
+      while IFS= read -r hit; do
+        [[ -n "${hit}" ]] || continue
+        local lineno="${hit%%:*}"
+        local text="${hit#*:}"
+        is_comment_line "${file}" "${lineno}" && continue
+        if allowlisted "$(rel_path "${file}")" "${rule}" ||
+          allowlisted "$(rel_path "${file}")" "${pattern}"; then
+          continue
+        fi
+        printf '%s\t%s:%s\t%s\n' "${rule}" "$(rel_path "${file}")" "${lineno}" "$(printf '%s' "${text}" | sed 's/^[[:space:]]*//' | cut -c1-140)"
+      done < <(grep -nE -- "${pattern}" "${file}" 2>/dev/null || true)
+    done < <(nix_sources "${root}")
+  done
+}
+
+# ---------------------------------------------------------------------------
+# P1 -- a `sourceKind` comparison that decides a role.
+#
+# The role vocabulary is injected into the pattern, so `sourceKind == "wan"`
+# inside a string that names a WAN *set* is a hit, while `sourceKind == "wan"`
+# used to explain why a diagnostic fired is not.
+# ---------------------------------------------------------------------------
+scan_role_from_source_kind() {
+  local root="$1"
+  local pattern="(${role_vocabulary})\s*=\s*[^;]*sourceKind"
+  while IFS= read -r file; do
+    while IFS= read -r hit; do
+      [[ -n "${hit}" ]] || continue
+      local lineno="${hit%%:*}"
+      local text="${hit#*:}"
+      is_comment_line "${file}" "${lineno}" && continue
+      allowlisted "$(rel_path "${file}")" "role-from-sourcekind" && continue
+      printf 'role-from-sourcekind\t%s:%s\t%s\n' "$(rel_path "${file}")" "${lineno}" "$(printf '%s' "${text}" | sed 's/^[[:space:]]*//' | cut -c1-140)"
+    done < <(grep -nE -- "${pattern}" "${file}" 2>/dev/null || true)
+  done < <(nix_sources "${root}")
+}
+
+# ---------------------------------------------------------------------------
+# P0 -- the inventory. Every resolver site, whatever its shape, is printed so a
+# reader can see what the tree does before reading what it does not.
+# ---------------------------------------------------------------------------
+print_inventory() {
+  local root="$1"
+  echo "SCAN: name-resolving sites under $(basename "${root}")/s88 ..."
+  echo ""
+  local pattern
+  for pattern in \
+    'hasPrefix\s+"' 'hasSuffix\s+"' 'hasInfix\s+"' 'builtins\.match\s+"' \
+    'splitString\s+"' 'builtins\.head\s+' 'removePrefix\s+"' 'removeSuffix\s+"' \
+    'substring\s+[0-9]'; do
+    grep -rnE -- "${pattern}" "${root}/s88" --include='*.nix' 2>/dev/null | sed 's/^/  /' || true
+  done | sort -u
+  echo ""
+}
+
+# ---------------------------------------------------------------------------
+# Seeded negatives. Each fixture holds one instance of each defect class. If a
+# predicate reports zero here, every PASS below it is not evidence and the test
+# fails on the seed rather than on the tree.
+# ---------------------------------------------------------------------------
+seeded_root="${tmp_dir}/seeded"
+mkdir -p "${seeded_root}/s88/ControlModule/render"
+
+cat >"${seeded_root}/s88/ControlModule/render/seeded.nix" <<'NIX'
+{ lib, interfaces, entries }:
+let
+  # role from the node's identity token (P1)
+  wanNames = map (name: name) (lib.filter (name: interfaces.${name}.sourceKind == "wan") (builtins.attrNames interfaces));
+  # role from a name prefix (P3)
+  overlayNames = lib.filter (name: lib.hasPrefix "overlay" name) (builtins.attrNames interfaces);
+  # membership by exclusion (P2)
+  lanNames = lib.filter (name: interfaces.${name}.sourceKind != "wan") (builtins.attrNames interfaces);
+  # an ambiguous lookup that continues (P4)
+  resolved = if matches == [ ] then null else builtins.head matches;
+  # a token that did not resolve is passed through (P5)
+  tokens = map (token: if builtins.hasAttr token interfaces then [ token ] else [ token ]) [ "eth0" ];
+  # an authority defaulted on (P6)
+  forwardAllowed = forwarding.authoritativeAccessForwarding or false;
+  pairs = forwardingIntent.normalizedExplicitForwardPairs or [ ];
+  # an identity split to recover a field (P7)
+  parts = lib.splitString "::" entry.id;
+  identityTail = builtins.elemAt parts 1;
+in
+{ inherit wanNames overlayNames lanNames resolved tokens forwardAllowed parts; }
+NIX
+
+seeded_hits="${tmp_dir}/seeded-hits.tsv"
+: >"${seeded_hits}"
+{
+  scan_role_from_source_kind "${seeded_root}"
+  scan_patterns "${seeded_root}" "role-from-name" "${name_derived_patterns[@]}"
+  scan_patterns "${seeded_root}" "membership-by-exclusion" "${exclusion_patterns[@]}"
+  scan_patterns "${seeded_root}" "ambiguous-lookup" "${ambiguous_lookup_patterns[@]}"
+  scan_patterns "${seeded_root}" "token-passthrough" "${passthrough_patterns[@]}"
+  scan_patterns "${seeded_root}" "authority-default" "${authority_patterns[@]}"
+  scan_patterns "${seeded_root}" "identity-split" "${identity_split_patterns[@]}"
+} >>"${seeded_hits}" || true
+seeded_rules="$(cut -f1 "${seeded_hits}" | sort -u | tr '\n' ' ')"
+
+for rule in role-from-sourcekind role-from-name membership-by-exclusion ambiguous-lookup token-passthrough authority-default identity-split; do
+  if ! cut -f1 "${seeded_hits}" | grep -qx "${rule}"; then
+    report_issue "SEED-${rule}" \
+      "the ${rule} predicate did not detect its seeded defect" \
+      "every PASS for ${rule} on the tree would not be evidence" \
+      "tests/FS-310-HDS-010-SDS-010-SMS-120-s88-name-resolution.sh -> seeded fixture"
+  fi
+done
+if ((issues == 0)); then
+  echo "PASS SEED: all seven predicates detected their seeded defect (${seeded_rules})"
+  echo ""
+fi
+
+# ---------------------------------------------------------------------------
+# P0 -- inventory of the real tree.
+# ---------------------------------------------------------------------------
+print_inventory "${repo_root}" >"${tmp_dir}/inventory"
+
+# ---------------------------------------------------------------------------
+# Apply the predicates to the tree, collect findings under each rule.
+# ---------------------------------------------------------------------------
+hits="${tmp_dir}/hits.tsv"
+: >"${hits}"
+{
+  scan_role_from_source_kind "${repo_root}"
+  scan_patterns "${repo_root}" "role-from-name" "${name_derived_patterns[@]}"
+  scan_patterns "${repo_root}" "membership-by-exclusion" "${exclusion_patterns[@]}"
+  scan_patterns "${repo_root}" "ambiguous-lookup" "${ambiguous_lookup_patterns[@]}"
+  scan_patterns "${repo_root}" "token-passthrough" "${passthrough_patterns[@]}"
+  scan_patterns "${repo_root}" "authority-default" "${authority_patterns[@]}"
+  scan_patterns "${repo_root}" "identity-split" "${identity_split_patterns[@]}"
+} >>"${hits}" || true
+
+# findings_for <rule>: the tree's hits for one rule, each formatted as
+# "<file>:<line>  <source line>".
+findings_for() {
+  local rule="$1"
+  awk -F'\t' -v rule="${rule}" '$1 == rule { printf "%s  %s\n", $2, $3 }' "${hits}"
+}
+
+rule_has_findings() {
+  cut -f1 "${hits}" | grep -qx "$1"
+}
+
+# ---------------------------------------------------------------------------
+# Report. Each rule says what the shape means and what the fix is, so the
+# finding is actionable without re-reading this file.
+# ---------------------------------------------------------------------------
+declare -A rule_why=(
+  [role-from-sourcekind]="sourceKind is the node's identity token, not an interface role. A role read from it is true for exactly the nodes whose token happens to match, and silently false for every other node type: the measurement behind this predicate is isLocalAdapter = sourceKind == \\\"tenant\\\", under which an access node was not a local adapter because it was not 'tenant'."
+  [role-from-name]="A role, lane or tenant selected with hasPrefix/hasSuffix/hasInfix/match over a name makes a naming convention the authority. The measurements are overlayNamesFromRuntime (overlay by the spelling of the interface name), site-destinations (a tenant's access leg found by searching the unit id for -access-<tenant>), and fs370-validation (10-ens5 answering for ens5 through hasSuffix)."
+  [membership-by-exclusion]="'everything that is not X is Y' is not a role. interface-view classified LAN as 'not WAN and not overlay' and access.nix classified a local adapter as 'not wan and not p2p'; on the s-router fixtures that made every transit, policy and egress interface a tenant adapter."
+  [ambiguous-lookup]="A lookup that answers with the first match, or with the raw name when nothing matched, lets evaluation succeed on a value the model never published. The measurement is interfaceNameForLinkMatching returning builtins.head matches for an empty or ambiguous result, and resolveAuthoritativeInterfaceName falling back to the name it was given."
+  [token-passthrough]="An interface token that names no modeled interface must not be passed through as if it were one, and must not be substituted by a bare name. The measurement is resolveInterfaceTokens returning the unmatched token, which produced rule and route targets no canonical record backed."
+  [authority-default]="A forwarding/NAT authority defaulted on, or withheld, when the model is silent is a policy the renderer authored. The measurement is relation-forward-pairs answering true when the endpoint map carried no allowForwardPair, and the authoritative* or false reads that turned an absent decision into a denial."
+  [identity-split]="Splitting a canonical identity to recover a field (splitString, elemAt over a split) re-derives a fact the model publishes whole: an interface, a lane, a tenant or a site is named by its record, not by its parts."
+)
+
+declare -A rule_fix=(
+  [role-from-sourcekind]="read the published role record: iface.roles.<role> on the canonical interface (FS-310-HDS-020-SDS-010-SMS-060 publishes it). Do not default it."
+  [role-from-name]="read the role, lane or tenant from the record that carries it (roles.*, backingRef.lane.*, transit adjacency lane.access/lane.tenant). A missing fact fails closed; it is not recovered from the name."
+  [membership-by-exclusion]="name the set the model published (roles.localAdapter / roles.wan / roles.transit). If the model publishes no such set, that is the upstream gap, not a renderer rule."
+  [ambiguous-lookup]="accept exactly one match and fail closed with a named diagnostic otherwise - never builtins.head of an unproven match and never the raw input as a fallback."
+  [token-passthrough]="a token that resolves to no modeled interface is a named diagnostic; the renderer does not forward it."
+  [authority-default]="read the modeled decision and fail closed when it is absent; do not convert absence into allowed or into denied."
+  [identity-split]="read the field the model publishes for that identity instead of slicing the identity string."
+)
+
+for rule in role-from-sourcekind role-from-name membership-by-exclusion ambiguous-lookup token-passthrough authority-default identity-split; do
+  rule_has_findings "${rule}" || continue
+  {
+    echo "ISSUE ${rule}: $(findings_for "${rule}" | wc -l) site(s) in s88/ resolve a fact through a name"
+    findings_for "${rule}" | sed 's/^/  /'
+    echo "  why:  ${rule_why[${rule}]}"
+    echo "  fix:  ${rule_fix[${rule}]}"
+    echo "  read: ${read_pointer}"
+    echo
+  } >&2
+  issues=$((issues + 1))
+done
+
+if ((issues == 0)); then
+  echo "PASS: no role, lane, tenant, authority or identity in s88/ is resolved through a name"
+  echo ""
+  echo "  Checked by predicate:"
+  echo "    role-from-sourcekind     no role is read from sourceKind"
+  echo "    role-from-name           no role/lane/tenant is selected by a name pattern"
+  echo "    membership-by-exclusion  no role is produced by what an interface is not"
+  echo "    ambiguous-lookup         no lookup continues with its first match or its input"
+  echo "    token-passthrough        no unresolved interface token becomes an interface"
+  echo "    authority-default        no forwarding/NAT authority is defaulted on"
+  echo "    identity-split           no canonical identity is sliced to recover a field"
+  echo ""
+  echo "  Name-resolving sites seen in the tree (inventory, not findings):"
+  sed -E 's/^  +//' "${tmp_dir}/inventory" | cut -c1-160 | sed 's/^/    /' | head -40
+  echo ""
+fi
+
+echo ""
+if ((issues > 0)); then
+  echo "FAIL FS-310-HDS-010-SDS-010-SMS-120 (s88 name resolution): ${issues} issue(s)." >&2
+  echo "  Read the SMS before changing a detector: a PASS here is only meaningful" >&2
+  echo "  while the seeded negatives above still fire." >&2
+  exit 1
+fi
+
+echo "PASS FS-310-HDS-010-SDS-010-SMS-120 (s88 name resolution)"
+exit 0

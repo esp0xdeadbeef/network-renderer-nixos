@@ -665,6 +665,17 @@
             ${pkgs.bash}/bin/bash ${./scripts/no-inference-guard.sh} --repo ${./.} --paths s88
             touch "$out"
           '';
+
+          name-resolution =
+            pkgs.runCommand "network-renderer-nixos-name-resolution"
+              {
+                nativeBuildInputs = [ pkgs.bash ];
+              }
+              ''
+                export SMS_TEST_REPO_ROOT=${./.}
+                ${pkgs.bash}/bin/bash ${./tests/FS-310-HDS-010-SDS-010-SMS-120-s88-name-resolution.sh}
+                touch "$out"
+              '';
         }
       );
     };
