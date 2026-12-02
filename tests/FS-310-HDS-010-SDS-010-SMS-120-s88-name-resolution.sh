@@ -55,6 +55,11 @@
 # Every predicate is proven to discriminate by a seeded negative before it is
 # applied, so a PASS is evidence and not the absence of a detector.
 #
+# NO ALLOWLIST, NO WAIVER, NO EXEMPTION FILE. A finding is fixed by changing the
+# site (move it out of the fact-resolving branch, or read the modeled record) --
+# never by adding a line to a list. The authoritative text is
+# GAMP/SMS/FS-310-HDS-010-SDS-010-SMS-120.md; read it, do not route around it.
+#
 # Evidence boundary: construction. Static file reads only. No evaluation, no
 # build, no lab, no network.
 set -euo pipefail
@@ -100,22 +105,22 @@ report_issue() {
   } >&2
 }
 
-# Reviewed exemptions, one reviewed line per site: <path>\t<rule>\t<reason>.
-# The allowlist is a file rather than an inline comment because the nix
-# formatter hook strips trailing comments, and an exemption that does not
-# survive formatting is not an exemption.
-allowlist="${repo_root}/scripts/name-resolution-allowlist.tsv"
-allowlisted() {
-  local rel="$1" rule="$2"
-  [[ -f "${allowlist}" ]] || return 1
-  while IFS=$'\t' read -r a_path a_rule a_reason; do
-    [[ -z "${a_path}" || "${a_path}" == \#* ]] && continue
-    if [[ "${a_path}" == "${rel}" && "${a_rule}" == "${rule}" && -n "${a_reason:-}" ]]; then
-      return 0
-    fi
-  done < "${allowlist}"
-  return 1
-}
+# THERE IS NO EXEMPTION MECHANISM. Deliberately.
+#
+# An allowlist is a gate an agent walks through instead of fixing the site: the
+# line says "this one is fine", the check goes green, and the renderer still
+# decides a fact from a name. The fix for a finding here is always one of two
+# things, and both are work, not a file edit:
+#
+#   * the value really is this renderer's own artifact (an interface name it
+#     generated, a ruleset it emitted) -- then the site moves out of the branch
+#     that resolves model facts, and the predicate below stops seeing it;
+#   * the value is a model fact -- then it is read from the record that carries
+#     it, and the site disappears.
+#
+# A site that is neither is a defect and stays red. If a predicate is genuinely
+# misclassified, the argument is with FS-310-HDS-010-SDS-010-SMS-120 (read it:
+# GAMP/SMS/FS-310-HDS-010-SDS-010-SMS-120.md), not with this file.
 
 read_pointer="FS-310-HDS-010-SDS-010-SMS-120, 'Module Failure Conditions':
          a renderer that classifies or routes from a name pattern, derives a role
@@ -239,10 +244,6 @@ scan_patterns() {
         local lineno="${hit%%:*}"
         local text="${hit#*:}"
         is_comment_line "${file}" "${lineno}" && continue
-        if allowlisted "$(rel_path "${file}")" "${rule}" ||
-          allowlisted "$(rel_path "${file}")" "${pattern}"; then
-          continue
-        fi
         printf '%s\t%s:%s\t%s\n' "${rule}" "$(rel_path "${file}")" "${lineno}" "$(printf '%s' "${text}" | sed 's/^[[:space:]]*//' | cut -c1-140)"
       done < <(grep -nE -- "${pattern}" "${file}" 2>/dev/null || true)
     done < <(nix_sources "${root}")
@@ -265,7 +266,6 @@ scan_role_from_source_kind() {
       local lineno="${hit%%:*}"
       local text="${hit#*:}"
       is_comment_line "${file}" "${lineno}" && continue
-      allowlisted "$(rel_path "${file}")" "role-from-sourcekind" && continue
       printf 'role-from-sourcekind\t%s:%s\t%s\n' "$(rel_path "${file}")" "${lineno}" "$(printf '%s' "${text}" | sed 's/^[[:space:]]*//' | cut -c1-140)"
     done < <(grep -nE -- "${pattern}" "${file}" 2>/dev/null || true)
   done < <(nix_sources "${root}")
@@ -404,11 +404,15 @@ declare -A rule_fix=(
 for rule in role-from-sourcekind role-from-name membership-by-exclusion ambiguous-lookup token-passthrough authority-default identity-split; do
   rule_has_findings "${rule}" || continue
   {
-    echo "ISSUE ${rule}: $(findings_for "${rule}" | wc -l) site(s) in s88/ resolve a fact through a name"
+    echo "ISSUE FS-310-HDS-010-SDS-010-SMS-120 [${rule}]: $(findings_for "${rule}" | wc -l) site(s) in s88/ resolve a fact through a name"
     findings_for "${rule}" | sed 's/^/  /'
     echo "  why:  ${rule_why[${rule}]}"
     echo "  fix:  ${rule_fix[${rule}]}"
     echo "  read: ${read_pointer}"
+    echo "        GAMP/SMS/FS-310-HDS-010-SDS-010-SMS-120.md, sections Module"
+    echo "        Responsibilities and Module Failure Conditions."
+    echo "  no exemption: there is no allowlist and no waiver to add. Either the site"
+    echo "        moves out of the fact-resolving branch, or it reads the modeled record."
     echo
   } >&2
   issues=$((issues + 1))
@@ -434,8 +438,13 @@ fi
 echo ""
 if ((issues > 0)); then
   echo "FAIL FS-310-HDS-010-SDS-010-SMS-120 (s88 name resolution): ${issues} issue(s)." >&2
-  echo "  Read the SMS before changing a detector: a PASS here is only meaningful" >&2
-  echo "  while the seeded negatives above still fire." >&2
+  echo "  Read GAMP/SMS/FS-310-HDS-010-SDS-010-SMS-120.md before changing a detector:" >&2
+  echo "  a PASS here is only meaningful while the seeded negatives above still fire," >&2
+  echo "  and there is no allowlist to add a site to. Every finding is a site that" >&2
+  echo "  must either stop resolving a model fact from a name, or read the record." >&2
+  echo "" >&2
+  echo "  This run being red IS the deliverable of this test: it is the list the" >&2
+  echo "  implementing lane fixes, one site at a time, against the SMS text." >&2
   exit 1
 fi
 
