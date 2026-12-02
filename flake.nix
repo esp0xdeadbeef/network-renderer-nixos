@@ -673,10 +673,6 @@
               }
               ''
                 export SMS_TEST_REPO_ROOT=${./.}
-
-
-
-                export NETWORK_GAMP_ROOT="${./.}/../network-codex-agent/GAMP"
                 ${pkgs.bash}/bin/bash ${./tests/FS-310-HDS-010-SDS-010-SMS-120-s88-name-resolution.sh}
                 touch "$out"
               '';

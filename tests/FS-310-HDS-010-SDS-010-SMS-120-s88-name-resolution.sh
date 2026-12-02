@@ -89,7 +89,7 @@ src_dir="${repo_root}/s88"
 # The spec the findings cite. Its text is quoted verbatim below, and the
 # quotations are checked against it (spec_clause_quarantined), so a paraphrase
 # cannot survive an edit of this file.
-sms_dir="${NETWORK_GAMP_ROOT:-$(cd "${repo_root}/../network-codex-agent/GAMP" 2>/dev/null && pwd || true)}"
+sms_dir="${NETWORK_GAMP_ROOT:-}"
 sms_file="${sms_dir:+${sms_dir}/SMS/FS-310-HDS-010-SDS-010-SMS-120.md}"
 [[ -d "${src_dir}" ]] || {
   echo "FAIL name-resolution: ${src_dir} does not exist" >&2
@@ -418,7 +418,7 @@ declare -A rule_clause=(
   [ambiguous-lookup]="Module Failure Conditions: 'A renderer classifies interfaces as host-facing, management, or access-edge based on name substrings rather than explicit canonical taxonomy fields.' A first-match or raw-name answer classifies by whatever the name happened to be."
   [token-passthrough]="Module Responsibilities: 'Require every renderer classification decision (interface taxonomy, role assignment, lane membership, host-facing determination, selector-rule type, VLAN extraction, security classification) to trace to explicit canonical metadata and upstream provenance, not to name pattern matching.' A token with no modeled interface has no provenance and is not forwarded."
   [authority-default]="Module Responsibilities: module scope, 'Renderer classification must come from explicit canonical metadata with upstream CPM provenance.' A forwarding decision the renderer authored has no upstream provenance."
-  [identity-split]="Module Failure Conditions: 'A renderer uses `builtins.match` on an interface name, relation ID, backing ref name, transit name, or node name to classify or route traffic.' Splitting an identity is the same derivation with a different primitive."
+  [identity-split]="Module Failure Conditions: 'A renderer uses builtins.match on an interface name, relation ID, backing ref name, transit name, or node name to classify or route traffic.' Splitting an identity is the same derivation with a different primitive."
 )
 
 # The quotations above are checked against the SMS file itself. A paraphrase of
@@ -450,8 +450,10 @@ if [[ -n "${sms_file}" && -f "${sms_file}" ]]; then
   echo "CLAUSES: every piece quoted for each predicate was found in $(basename "${sms_file}")" >"${tmp_dir}/clauses-result"
   cat "${tmp_dir}/clauses-result"
 else
-  echo "SKIP CLAUSES: no sibling GAMP checkout reached (NETWORK_GAMP_ROOT) --"
-  echo "              predicate results below do not depend on the cited text."
+  report_issue "P0-CLAUSES-UNREACHABLE" \
+    "the SMS text could not be read (NETWORK_GAMP_ROOT='${NETWORK_GAMP_ROOT:-}')" \
+    "a finding must quote the requirement it violates; without the spec the quote cannot be checked, and an unchecked quote is not evidence" \
+    "GAMP/SMS/FS-310-HDS-010-SDS-010-SMS-120.md"
 fi
 echo ""
 
