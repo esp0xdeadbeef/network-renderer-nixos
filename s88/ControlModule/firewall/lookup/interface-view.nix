@@ -107,13 +107,10 @@ let
       roles = if builtins.isAttrs (iface.roles or null) then iface.roles else { };
       value = roles.${field} or null;
     in
-    if builtins.isBool value then
-      value
-    else
-      throw "FS-310-HDS-010-SDS-010-SMS-120: interface '${entry.name or "(unnamed)"}' carries no explicit roles.${field} fact; the canonical bundle must publish the interface role and the renderer must not classify it from sourceKind or from its name";
+    if builtins.isBool value then value else null;
 
   discoveredWanNames = map (entry: entry.name) (
-    lib.filter (entry: interfaceRole entry "wan") interfaceEntries
+    lib.filter (entry: interfaceRole entry "wan" == true) interfaceEntries
   );
 
   resolvedWanNames = lib.unique (explicitWanNames ++ discoveredWanNames);
@@ -123,10 +120,28 @@ let
   ) (asStringList lanIfs);
 
   discoveredLanNames = map (entry: entry.name) (
-    lib.filter (entry: interfaceRole entry "localAdapter") interfaceEntries
+    lib.filter (entry: interfaceRole entry "localAdapter" == true) interfaceEntries
   );
 
   resolvedLanNames = lib.unique (explicitLanNames ++ discoveredLanNames);
+
+  unclassifiedNames = map (entry: entry.name) (
+    lib.filter (
+      entry:
+      !(builtins.elem entry.name resolvedWanNames)
+      && !(builtins.elem entry.name resolvedLanNames)
+      && interfaceRole entry "wan" == null
+      && interfaceRole entry "localAdapter" == null
+      && interfaceRole entry "transit" == null
+      && interfaceRole entry "uplink" == null
+    ) interfaceEntries
+  );
+
+  _failOnUnclassified =
+    if unclassifiedNames == [ ] then
+      null
+    else
+      throw "FS-310-HDS-010-SDS-010-SMS-120: interface(s) ${builtins.concatStringsSep ", " unclassifiedNames} are neither selected by the caller (wanIfs/lanIfs) nor published with a roles.<role> fact; the canonical bundle must publish the interface role and the renderer must not classify it from sourceKind or from its name";
 in
 {
   inherit
@@ -134,7 +149,7 @@ in
     interfaceMap
     ;
 
-  wanNames = resolvedWanNames;
+  wanNames = builtins.seq _failOnUnclassified resolvedWanNames;
   lanNames = resolvedLanNames;
 
   wanEntries = map (name: interfaceMap.${name}) resolvedWanNames;
