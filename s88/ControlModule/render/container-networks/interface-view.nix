@@ -19,11 +19,19 @@ let
   interfaceKeyForRenderedName =
     name:
     let
-      matches = lib.filter (
-        ifName: ifName == name || renderedInterfaceNames.${ifName} == name
-      ) interfaceNames;
+      # AN EXACT KEY OR AN EXACT RENDERED NAME, AND EXACTLY ONE OF THEM.
+      #
+      # The answer was the first match of `ifName == name || rendered == name`.
+      # A logical name that equals another interface's rendered name makes both
+      # branches true for different interfaces, and `builtins.head` then answered
+      # with whichever came first in attribute order -- a fact the model never
+      # stated, chosen by sorting. Ambiguity now answers nothing (null), which is
+      # the same closed answer as "no match": FS-310-HDS-010-SDS-010-SMS-120.
+      exact = lib.filter (ifName: ifName == name) interfaceNames;
+      rendered = lib.filter (ifName: renderedInterfaceNames.${ifName} == name) interfaceNames;
+      matches = lib.unique (exact ++ rendered);
     in
-    if matches == [ ] then null else builtins.head matches;
+    if builtins.length matches == 1 then builtins.head matches else null;
 
   backingRefForInterface =
     iface:
