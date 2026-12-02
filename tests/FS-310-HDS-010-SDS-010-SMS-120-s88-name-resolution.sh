@@ -337,6 +337,11 @@ scan_ambiguous_lookup() {
           for (j = i; j >= 1 && i - j <= 8; j--) {
             if (j != i && (line[j] ~ /^[[:space:]]*$/ || line[j] ~ /=[[:space:]]*$/)) break
             if (line[j] ~ ("(builtins\\.)?length[[:space:]]+" headvar "[[:space:]]*==[[:space:]]*1")) guarded = 1
+            # THE NEGATED FORM IS ALSO A GUARD: `else if length <var> != 1 then
+            # throw ...` means the `head` below it is reached only when exactly one
+            # matched. Measured in relation-selection-rules.nix, where the head was
+            # reported although it can only be reached with one match.
+            if (line[j] ~ ("(builtins\\.)?length[[:space:]]+" headvar "[[:space:]]*!=[[:space:]]*1")) guarded = 1
             if (line[j] ~ ("^") && line[j] ~ ("(^|[^A-Za-z0-9_])" headvar "[[:space:]]*==[[:space:]]*1")) guarded = 1
           }
           if (!guarded) printf "ambiguous-lookup\t%s:%d\t%s\n", rel, i, line[i]
@@ -388,6 +393,10 @@ let
   # reported either: `head matches` is a prefix of `head matchesByLink`, and the
   # guard names the variable it guards
   resolvedByLink = if builtins.length matchesByLink == 1 then builtins.head matchesByLink else null;
+  # the negated guard (P4) -- must NOT be reported: the head below is reachable only
+  # with exactly one match
+  resolvedOrThrow =
+    if builtins.length matches != 1 then throw "not exactly one" else builtins.head matches;
   # a token that did not resolve is passed through (P5)
   tokens = map (token: if builtins.hasAttr token interfaces then [ token ] else [ token ]) [ "eth0" ];
   # an authority defaulted on (P6)
@@ -430,6 +439,13 @@ if grep -qE "v6Parts|emittedTable" "${seeded_hits}"; then
   report_issue "SEED-identity-split-scope" \
     "the identity-split predicate reported an address/prefix or an emitted-artifact split" \
     "the row forbids recovering a model field from an identity, not splitting a value the renderer computed" \
+    "tests/FS-310-HDS-010-SDS-010-SMS-120-s88-name-resolution.sh -> seeded fixture"
+fi
+
+if grep -q "resolvedOrThrow" "${seeded_hits}"; then
+  report_issue "SEED-ambiguous-lookup-negated" \
+    "the ambiguous-lookup predicate reported a lookup guarded by a negated length test" \
+    "else if length <var> != 1 then throw makes the following head reachable only with one match" \
     "tests/FS-310-HDS-010-SDS-010-SMS-120-s88-name-resolution.sh -> seeded fixture"
 fi
 
