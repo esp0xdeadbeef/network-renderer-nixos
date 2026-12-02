@@ -92,7 +92,20 @@ let
       let
         matches = interfaceKeysForRenderedName name;
       in
-      if matches == [ ] then name else builtins.head matches;
+      if builtins.length matches == 1 then
+        builtins.head matches
+      else if matches == [ ] then
+        # A NAME THAT RESOLVES TO NO INTERFACE IS NOT AN INTERFACE.
+        #
+        # This returned `name` unchanged, so a forwarding rule that referred to
+        # an interface the bundle never published still produced a rule whose
+        # source or target was that raw token -- a rule no canonical record
+        # backs, and one the platform silently drops. FS-310-HDS-010-SDS-010-
+        # SMS-120: the renderer does not forward a token it could not resolve.
+        throw
+          "FS-310-HDS-010-SDS-010-SMS-120: policy-routing interface token '${name}' resolves to no modeled interface on this target; the renderer must not forward an unbacked name"
+      else
+        throw "FS-310-HDS-010-SDS-010-SMS-120: policy-routing interface token '${name}' resolves to ${toString (builtins.length matches)} modeled interfaces; the lookup must be unique";
 
   normalizeInterfaceKeys = names: lib.unique (map interfaceKeyFor names);
 
