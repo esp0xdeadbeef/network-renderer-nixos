@@ -40,9 +40,10 @@ nix_eval_true_or_fail "provider-overlay-interface-not-materialized" env \
         # THE PROVIDER WORK IS A SERVICE, AND WHICH SERVICE IT IS MATTERS.
         #
         # This test asked for two `s88-provider-route-*` services. That list no
-        # longer exists for this fixture, on purpose: d0bb2cd2 (FS-370-HDS-010-
-        # SDS-010-SMS-130) stops the provider-created route list from installing a
-        # gateway-less policy-table default, because the lease installs it. The
+        # longer exists for this fixture, on purpose: d0bb2cd2 stops the
+        # provider-created route list from installing a
+        # gateway-less policy-table default (FS-370-HDS-010-SDS-010-SMS-130),
+        # because the lease installs it. The
         # overlay routes here are exactly those defaults, so there is nothing
         # for a route service to do -- while the interface and the 66 policy rules
         # on it are still the provider side, and they are what the renderer must
