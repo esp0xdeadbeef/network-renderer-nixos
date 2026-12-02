@@ -24,13 +24,17 @@ let
   interfaceMap =
     if builtins.isAttrs (interfaceView.interfaceMap or null) then interfaceView.interfaceMap else { };
 
-  resolveName =
-    name:
-    let
-      entry = interfaceMap.${name} or null;
-      resolved = if builtins.isAttrs entry then entry.name or null else null;
-    in
-    if builtins.isString resolved && resolved != "" then resolved else name;
+  # THE MAP IS KEYED BY THE NAME IT RETURNS, SO THE LOOKUP CANNOT CHANGE IT.
+  #
+  # `interfaceMap` is
+  #   builtins.listToAttrs (map (entry: { name = entry.name; value = entry; }) interfaceEntries)
+  # (firewall/lookup/interface-view.nix), so `interfaceMap.${name}.name == name` for
+  # every key: the `or null` could not fire for a key and the fallback returned the
+  # input for anything else. The function was the identity wearing a resolution --
+  # and a lookup that answers with its own input is exactly the shape
+  # FS-310-HDS-010-SDS-010-SMS-120 rejects. A name that genuinely needs resolving is
+  # resolved where the mapping is known, not here.
+  resolveName = name: name;
 
   resolveNames =
     names:
