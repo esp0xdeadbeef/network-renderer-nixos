@@ -783,6 +783,11 @@ let
           in
           if matches == [ ] then
             throw "FS-481-HDS-010-SDS-010-SMS-045: multipath ECMP gateway ${gateway} does not resolve to a modeled p2p interface; declare the peer interface in the CPM forwarding model instead of assuming one"
+          else if builtins.length matches > 1 then
+            # TWO INTERFACES CLAIM THE SAME NEXT HOP. The ECMP member would have
+            # been whichever came first in attribute order -- a forwarding decision
+            # the model never made (FS-310-HDS-010-SDS-010-SMS-120).
+            throw "FS-481-HDS-010-SDS-010-SMS-045: multipath ECMP gateway ${gateway} resolves to ${toString (builtins.length matches)} modeled p2p interfaces; the renderer will not choose one"
           else
             let
               name = builtins.head matches;

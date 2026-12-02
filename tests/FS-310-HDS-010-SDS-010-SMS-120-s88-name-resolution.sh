@@ -342,6 +342,9 @@ scan_ambiguous_lookup() {
             # matched. Measured in relation-selection-rules.nix, where the head was
             # reported although it can only be reached with one match.
             if (line[j] ~ ("(builtins\\.)?length[[:space:]]+" headvar "[[:space:]]*!=[[:space:]]*1")) guarded = 1
+            # `else if length <var> > 1 then throw` is the same guard from the other
+            # side: the head below it is reached only with one match.
+            if (line[j] ~ ("(builtins\\.)?length[[:space:]]+" headvar "[[:space:]]*>[[:space:]]*1")) guarded = 1
             if (line[j] ~ ("^") && line[j] ~ ("(^|[^A-Za-z0-9_])" headvar "[[:space:]]*==[[:space:]]*1")) guarded = 1
           }
           if (!guarded) printf "ambiguous-lookup\t%s:%d\t%s\n", rel, i, line[i]
