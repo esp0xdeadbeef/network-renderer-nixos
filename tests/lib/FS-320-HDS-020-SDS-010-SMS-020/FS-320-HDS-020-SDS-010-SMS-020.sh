@@ -246,7 +246,7 @@ seed2_passed=true
 # (`management` -> "mgmt", `upstream` -> "up", ...): the runtime name must come from
 # network-realization-schema, not from a renderer convention.
 if grep -q 'semanticTokenAliases' "${naming_file}" 2>/dev/null; then
-  echo "  FAIL: semanticTokenAliases is back — a renderer token-alias table is naming inference (SMS-120)"
+  echo "  FAIL: semanticTokenAliases is back — a renderer token-alias table is naming inference (FS-310-HDS-010-SDS-010-SMS-120)"
   seed2_passed=false
 else
   echo "  OK: no token-alias table; the producer's tokens are shortened, never substituted"
