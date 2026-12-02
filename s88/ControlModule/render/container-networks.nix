@@ -782,12 +782,12 @@ let
             ) interfaceView.interfaceNames;
           in
           if matches == [ ] then
-            throw "FS-481-HDS-010-SDS-010-SMS-045: multipath ECMP gateway ${gateway} does not resolve to a modeled p2p interface; declare the peer interface in the CPM forwarding model instead of assuming one"
+            throw "FS-481-HDS-010-SDS-010-SMS-010: multipath ECMP gateway ${gateway} does not resolve to a modeled p2p interface; declare the peer interface in the CPM forwarding model instead of assuming one"
           else if builtins.length matches > 1 then
             # TWO INTERFACES CLAIM THE SAME NEXT HOP. The ECMP member would have
             # been whichever came first in attribute order -- a forwarding decision
             # the model never made (FS-310-HDS-010-SDS-010-SMS-120).
-            throw "FS-481-HDS-010-SDS-010-SMS-045: multipath ECMP gateway ${gateway} resolves to ${toString (builtins.length matches)} modeled p2p interfaces; the renderer will not choose one"
+            throw "FS-481-HDS-010-SDS-010-SMS-010: multipath ECMP gateway ${gateway} resolves to ${toString (builtins.length matches)} modeled p2p interfaces; the renderer will not choose one"
           else
             let
               name = builtins.head matches;
@@ -805,17 +805,17 @@ let
               if route ? Gateway && builtins.isString route.Gateway then
                 route.Gateway
               else
-                throw "FS-481-HDS-010-SDS-010-SMS-045: multipath ECMP member is missing a gateway";
+                throw "FS-481-HDS-010-SDS-010-SMS-010: multipath ECMP member is missing a gateway";
             table =
               if route ? _s88Table && builtins.isInt route._s88Table then
                 route._s88Table
               else
-                throw "FS-481-HDS-010-SDS-010-SMS-045: multipath ECMP member is missing its policy routing table";
+                throw "FS-481-HDS-010-SDS-010-SMS-010: multipath ECMP member is missing its policy routing table";
             destination =
               if route ? Destination && builtins.isString route.Destination then
                 route.Destination
               else
-                throw "FS-481-HDS-010-SDS-010-SMS-045: multipath ECMP member is missing its destination prefix";
+                throw "FS-481-HDS-010-SDS-010-SMS-010: multipath ECMP member is missing its destination prefix";
             loc = interfaceAndLocalForGateway gateway;
           in
           {
