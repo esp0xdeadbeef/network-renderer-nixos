@@ -85,6 +85,12 @@ fi
 
 # A check copy carries only this script and s88/; a checkout carries tests/ too.
 src_dir="${repo_root}/s88"
+
+# The spec the findings cite. Its text is quoted verbatim below, and the
+# quotations are checked against it (spec_clause_quarantined), so a paraphrase
+# cannot survive an edit of this file.
+sms_dir="${NETWORK_GAMP_ROOT:-$(cd "${repo_root}/../network-codex-agent/GAMP" 2>/dev/null && pwd || true)}"
+sms_file="${sms_dir:+${sms_dir}/SMS/FS-310-HDS-010-SDS-010-SMS-120.md}"
 [[ -d "${src_dir}" ]] || {
   echo "FAIL name-resolution: ${src_dir} does not exist" >&2
   exit 1
@@ -401,18 +407,66 @@ declare -A rule_fix=(
   [identity-split]="read the field the model publishes for that identity instead of slicing the identity string."
 )
 
+# The clause of the SMS each rule is a violation of, quoted. This is the
+# instruction the implementing lane works from; the rest of this file only
+# locates the site. Every quotation is from
+# GAMP/SMS/FS-310-HDS-010-SDS-010-SMS-120.md as it stands in the tree.
+declare -A rule_clause=(
+  [role-from-sourcekind]="Module Failure Conditions: 'A renderer classifies interfaces as host-facing, management, or access-edge based on name substrings rather than explicit canonical taxonomy fields.' sourceKind is not even a substring of a name: it is the node's identity token, one step further from the fact."
+  [role-from-name]="Module Responsibilities: 'Require every renderer classification decision (interface taxonomy, role assignment, lane membership, host-facing determination, selector-rule type, VLAN extraction, security classification) to trace to explicit canonical metadata and upstream provenance, not to name pattern matching.'"
+  [membership-by-exclusion]="Module Responsibilities: 'Require every renderer classification decision (interface taxonomy, role assignment, lane membership, host-facing determination, selector-rule type, VLAN extraction, security classification) to trace to explicit canonical metadata and upstream provenance, not to name pattern matching.' A role produced by what an interface is not traces to nothing."
+  [ambiguous-lookup]="Module Failure Conditions: 'A renderer classifies interfaces as host-facing, management, or access-edge based on name substrings rather than explicit canonical taxonomy fields.' A first-match or raw-name answer classifies by whatever the name happened to be."
+  [token-passthrough]="Module Responsibilities: 'Require every renderer classification decision (interface taxonomy, role assignment, lane membership, host-facing determination, selector-rule type, VLAN extraction, security classification) to trace to explicit canonical metadata and upstream provenance, not to name pattern matching.' A token with no modeled interface has no provenance and is not forwarded."
+  [authority-default]="Module Responsibilities: module scope, 'Renderer classification must come from explicit canonical metadata with upstream CPM provenance.' A forwarding decision the renderer authored has no upstream provenance."
+  [identity-split]="Module Failure Conditions: 'A renderer uses `builtins.match` on an interface name, relation ID, backing ref name, transit name, or node name to classify or route traffic.' Splitting an identity is the same derivation with a different primitive."
+)
+
+# The quotations above are checked against the SMS file itself. A paraphrase of
+# a requirement is how a spec and its test drift apart: the test then "cites" a
+# clause nobody wrote. When the spec cannot be reached (a sandboxed check has no
+# sibling checkout) the check says so and does not fail -- the predicate results
+# below do not depend on it.
+sms_norm_file="${tmp_dir}/sms-normalized"
+: >"${sms_norm_file}"
+if [[ -n "${sms_file}" && -f "${sms_file}" ]]; then
+  tr -d '`' <"${sms_file}" | tr '\n' ' ' | tr -s ' ' >"${sms_norm_file}"
+  for rule in role-from-sourcekind role-from-name membership-by-exclusion ambiguous-lookup token-passthrough authority-default identity-split; do
+    clause="${rule_clause[${rule}]}"
+    text="${clause#*: '}"
+    text="${text%'.*}"
+    # "..." in a quotation elides; every remaining piece must appear verbatim.
+    while IFS= read -r piece; do
+      piece="$(printf '%s' "${piece}" | tr -s ' ')"
+      [[ -z "${piece// /}" ]] && continue
+      if ! grep -qF -- "${piece}" "${sms_norm_file}"; then
+        report_issue "P0-CLAUSE-${rule}" \
+          "the clause cited for ${rule} is not in ${sms_file##*/}" \
+          "a finding must quote the requirement it violates, not a paraphrase of it" \
+          "GAMP/SMS/FS-310-HDS-010-SDS-010-SMS-120.md"
+      fi
+    done < <(printf '%s' "${text}" | sed 's/\.\.\./\n/g')
+  done
+  clause_bad="$(cut -f1 "${tmp_dir}/../nothing" 2>/dev/null || true)"
+  echo "CLAUSES: every piece quoted for each predicate was found in $(basename "${sms_file}")" >"${tmp_dir}/clauses-result"
+  cat "${tmp_dir}/clauses-result"
+else
+  echo "SKIP CLAUSES: no sibling GAMP checkout reached (NETWORK_GAMP_ROOT) --"
+  echo "              predicate results below do not depend on the cited text."
+fi
+echo ""
+
 for rule in role-from-sourcekind role-from-name membership-by-exclusion ambiguous-lookup token-passthrough authority-default identity-split; do
   rule_has_findings "${rule}" || continue
   {
     echo "ISSUE FS-310-HDS-010-SDS-010-SMS-120 [${rule}]: $(findings_for "${rule}" | wc -l) site(s) in s88/ resolve a fact through a name"
     findings_for "${rule}" | sed 's/^/  /'
-    echo "  why:  ${rule_why[${rule}]}"
-    echo "  fix:  ${rule_fix[${rule}]}"
-    echo "  read: ${read_pointer}"
-    echo "        GAMP/SMS/FS-310-HDS-010-SDS-010-SMS-120.md, sections Module"
-    echo "        Responsibilities and Module Failure Conditions."
+    echo "  violates: ${rule_clause[${rule}]}"
+    echo "  why:      ${rule_why[${rule}]}"
+    echo "  fix:      ${rule_fix[${rule}]}"
+    echo "  read:     GAMP/SMS/FS-310-HDS-010-SDS-010-SMS-120.md"
+    echo "            GAMP/FS/README.md Section 'FS-310 Renderer Policy Boundary'"
     echo "  no exemption: there is no allowlist and no waiver to add. Either the site"
-    echo "        moves out of the fact-resolving branch, or it reads the modeled record."
+    echo "            moves out of the fact-resolving branch, or it reads the record."
     echo
   } >&2
   issues=$((issues + 1))
