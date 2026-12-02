@@ -456,8 +456,33 @@ let
               laneRef = (interfaces.${ifName}.backingRef or { }).lane or { };
               laneAccess = laneRef.access or null;
               laneTableId = laneRef.tableId or null;
+              # A LANE STATES ITS IDENTITY UNDER SEVERAL MODELLED NAMES.
+              #
+              # The interface lane names the ACCESS NODE (`access-clients`) and
+              # carries the access SCOPE beside it (`cobalt-clients`); a route the
+              # forwarding model emits carries the SCOPE in `lane.access`. Matching
+              # one spelling against the other attributed the IPv6 lane defaults to
+              # a different lane than the interface's, so a lane whose exit was
+              # IPv6-only looked exit-less on the IPv4 side (measured on the cobalt
+              # HAT bundle, 2026-12-02: mine=209 defaults=16 local=2 families=4).
+              #
+              # Every modelled name a lane states is compared; nothing is parsed
+              # out of another name.
+              laneKeysOfRecord =
+                lane:
+                lib.unique (
+                  builtins.filter (value: builtins.isString value && value != "") [
+                    (lane.access or null)
+                    (lane.scope or null)
+                  ]
+                );
+              laneKeys = laneKeysOfRecord laneRef;
               localLaneDefaults = builtins.filter (
-                x: ((x.facts or { }).lane.access or null) == laneAccess
+                x:
+                let
+                  routeKeys = laneKeysOfRecord ((x.facts or { }).lane or { });
+                in
+                builtins.any (key: builtins.elem key routeKeys) laneKeys
               ) laneDefaults;
               modeledTablesForLane = lib.unique (map (x: x.tableId) localLaneDefaults);
               # Evidence for the guard: how many routes this render looked at, and
