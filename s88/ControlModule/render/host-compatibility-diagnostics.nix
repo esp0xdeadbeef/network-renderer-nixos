@@ -5,23 +5,19 @@
 }:
 
 let
-  services = lib.attrByPath [ "systemd" "services" ] { } config;
-  reservationPostProcessorServices =
-    if !builtins.isAttrs services then
-      [ ]
-    else
-      builtins.filter
-        (serviceName:
-          let
-            service = services.${serviceName};
-            serviceConfig = if builtins.isAttrs (service.serviceConfig or null) then service.serviceConfig else { };
-            execStartPost = serviceConfig.ExecStartPost or null;
-          in
-          lib.hasPrefix "gen-kea-" serviceName
-          && execStartPost != null
-          && execStartPost != [ ]
-          && execStartPost != "")
-        (lib.sort builtins.lessThan (builtins.attrNames services));
+  # A HOST-LOCAL RESERVATION SET IS THE DECLARATION, NOT A GENERATED SERVICE NAME.
+  #
+  # This detected the host-local Kea post-processor by the spelling of the service
+  # the NixOS Kea module generates (`gen-kea-*`): a naming convention deciding a
+  # fact, which FS-310-HDS-010-SDS-010-SMS-120 forbids. What the warning is about is
+  # reservations declared on the host instead of materialized by the renderer, so the
+  # declaration itself is read.
+  hostDeclaredKeaReservations =
+    let
+      reservations = lib.attrByPath [ "services" "kea" "dhcp4" "settings" "reservations" ] [ ] config;
+    in
+    if builtins.isList reservations then reservations else [ ];
+  reservationPostProcessorServices = hostDeclaredKeaReservations;
 
   localQemuOptions =
     if vmNicHandled then
