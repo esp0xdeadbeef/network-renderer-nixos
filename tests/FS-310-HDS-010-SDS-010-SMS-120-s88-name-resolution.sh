@@ -144,11 +144,26 @@ role_vocabulary='lan|localAdapter|localAdapterNames|adapterNames|wan|wanNames|wa
 # ---------------------------------------------------------------------------
 # P7 -- splitting a canonical identity to recover a field. The identity of an
 # interface, a lane, a tenant or a site arrives whole; its parts are not a fact.
+#
+# The predicate is scoped to the OPERAND, not to the primitive. An earlier
+# version matched every `splitString "-"` / `splitString "::"` / `elemAt` of a
+# split and reported nine sites, three of which are not identity splits at all:
+#
+#   route-helpers.nix   `splitString "::" ip`      -- IPv6 prefix arithmetic
+#   container-networks  `splitString "table inet " ruleset`
+#                                                  -- reading the renderer's own
+#                                                     emitted ruleset text
+#   naming.nix          `splitString "-" normalized` -- the renderer's own
+#                                                     runtime-name mechanics
+#
+# What the row forbids is recovering a MODEL field by slicing the identity the
+# model published whole. So the patterns name the identity-bearing operands and
+# leave address/prefix arithmetic and renderer-generated text alone. A canonical
+# name that arrives with a delimiter a renderer has to parse is the finding.
 # ---------------------------------------------------------------------------
 identity_split_patterns=(
-  'splitString\s+"-"'
-  'splitString\s+"::"'
-  'elemAt\s*\(\s*(lib\.|builtins\.)?splitString'
+  'splitString\s+"[^"]*"\s+[^;]*(\b|[./])(name|unitName|id|key|identity|lane|tenant|site|relationId|backingRef)\b'
+  'elemAt\s*\(\s*(lib\.|builtins\.)?splitString\s+"[^"]*"\s+[^)]*(\b|[./])(name|unitName|id|key|identity|lane|tenant|site|relationId|backingRef)\b'
 )
 
 # ---------------------------------------------------------------------------
@@ -365,9 +380,12 @@ let
   # an authority defaulted on (P6)
   forwardAllowed = forwarding.authoritativeAccessForwarding or false;
   pairs = forwardingIntent.normalizedExplicitForwardPairs or [ ];
-  # an identity split to recover a field (P7)
+  # an identity split to recover a field (P7) -- must be reported
   parts = lib.splitString "::" entry.id;
   identityTail = builtins.elemAt parts 1;
+  # IPv6 prefix arithmetic and the renderer's own emitted text (P7) -- must NOT
+  v6Parts = lib.splitString "::" ip;
+  emittedTable = builtins.elemAt (lib.splitString "table inet " ruleset) 1;
 in
 { inherit wanNames overlayNames lanNames resolved tokens forwardAllowed parts; }
 NIX
@@ -391,6 +409,17 @@ seeded_rules="$(cut -f1 "${seeded_hits}" | sort -u | tr '\n' ' ')"
 # behind `builtins.length matches == 1` (correct). A detector that reports both
 # is measuring the spelling `head`, not the rule, and would fail every correctly
 # guarded lookup in the tree.
+# THE NON-IDENTITY SPLITS MUST NOT BE REPORTED. The seeded fixture splits an
+# IPv6 address and the renderer's own emitted ruleset, neither of which is a
+# model identity; a predicate that reports them is measuring the primitive, not
+# the rule, and would fail every address/prefix computation in the tree.
+if grep -qE "v6Parts|emittedTable" "${seeded_hits}"; then
+  report_issue "SEED-identity-split-scope" \
+    "the identity-split predicate reported an address/prefix or an emitted-artifact split" \
+    "the row forbids recovering a model field from an identity, not splitting a value the renderer computed" \
+    "tests/FS-310-HDS-010-SDS-010-SMS-120-s88-name-resolution.sh -> seeded fixture"
+fi
+
 if grep -q "resolvedOnce" "${seeded_hits}"; then
   report_issue "SEED-ambiguous-lookup-guarded" \
     "the ambiguous-lookup predicate reported a lookup that proves exactly one match" \
