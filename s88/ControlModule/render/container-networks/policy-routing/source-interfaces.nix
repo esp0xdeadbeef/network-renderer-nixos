@@ -100,8 +100,8 @@ let
         # This returned `name` unchanged, so a forwarding rule that referred to
         # an interface the bundle never published still produced a rule whose
         # source or target was that raw token -- a rule no canonical record
-        # backs, and one the platform silently drops. FS-310-HDS-010-SDS-010-
-        # SMS-120: the renderer does not forward a token it could not resolve.
+        # backs, and one the platform silently drops. The row forbids forwarding
+        # a token the renderer could not resolve.
         throw
           "FS-310-HDS-010-SDS-010-SMS-120: policy-routing interface token '${name}' resolves to no modeled interface on this target; the renderer must not forward an unbacked name"
       else

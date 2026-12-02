@@ -83,6 +83,10 @@ fallback_json="$(
           interfaces = {
             tenant-mgmt = {
               sourceKind = "tenant";
+              # The renderer reads the published role record
+              # (FS-310-HDS-020-SDS-010-SMS-060); a hand-written renderedModel
+              # has to publish it too.
+              roles = { wan = false; uplink = false; transit = false; localAdapter = true; overlay = false; };
               addr4 = "10.20.10.0/24";
               addr6 = "fd42:dead:beef:0010:0000:0000:0000:0000/64";
               routes = {
