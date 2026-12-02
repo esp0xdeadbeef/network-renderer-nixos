@@ -122,29 +122,44 @@ let
   '';
 
 in
-if interfaceSet.wanNames == [ ] && interfaceSet.lanNames == [ ] then
-  null
-else
-  {
-    tableName = "router";
-    inputPolicy = "drop";
-    outputPolicy = "accept";
-    forwardPolicy = "drop";
-    inherit inputRules;
-    inherit (forwarding)
-      forwardPairs
-      natInterfaces
-      nat4SourcePrefixes
-      nat6Interfaces
-      nat6SourcePrefixes
-      clampMssInterfaces
-      ;
-    clampMssMtuByName = interfaceSet.mtuByName;
-    inherit (renderedNat)
-      natPostroutingRules4
-      natPostroutingRules6
-      natPreroutingRules4
-      natPreroutingRules6
-      ;
-    forwardRules = renderedNat.portForwardForwardRules;
-  }
+# A CORE ALWAYS HAS A FIREWALL POSTURE; NO WAN/LAN IS NOT "NO FIREWALL".
+#
+# This returned `null` when the target carried neither a WAN nor a LAN
+# interface, and `firewall/default.nix` turns `null` into "no policy module" ->
+# `nftables.enable = false`. A core whose interfaces are all overlay/fabric then
+# ran with no firewall at all -- no baseline `policy drop`, and no acceptance for
+# the provider-created overlay it forwards for, which is what
+# FS-710-HDS-010-SDS-010-SMS-020 requires and FS-320-HDS-010-SDS-010-SMS-030
+# asserts:
+#
+#   FWPROBE s-router-core-nebula enable=0 role=core policy=.../policy/core.nix rulesetLen=0
+#   FWPROBE b-router-core-nebula enable=0 role=core policy=.../policy/core.nix rulesetLen=0
+#   (access roles on the same fixture: rulesetLen=2256 / 2335)
+#
+# The rule lists below are built from the interface sets and forwarding facts, so
+# a core with no WAN/LAN still emits the baseline chains and whatever it does
+# carry (overlay ingress, mangle/clamp, NAT) -- nothing is invented, and the
+# absence of a fact no longer disables the posture.
+{
+  tableName = "router";
+  inputPolicy = "drop";
+  outputPolicy = "accept";
+  forwardPolicy = "drop";
+  inherit inputRules;
+  inherit (forwarding)
+    forwardPairs
+    natInterfaces
+    nat4SourcePrefixes
+    nat6Interfaces
+    nat6SourcePrefixes
+    clampMssInterfaces
+    ;
+  clampMssMtuByName = interfaceSet.mtuByName;
+  inherit (renderedNat)
+    natPostroutingRules4
+    natPostroutingRules6
+    natPreroutingRules4
+    natPreroutingRules6
+    ;
+  forwardRules = renderedNat.portForwardForwardRules;
+}
