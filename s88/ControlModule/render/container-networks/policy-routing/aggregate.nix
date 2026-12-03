@@ -404,8 +404,9 @@ builtins.foldl'
               );
 
           isOwnIngress = sourceIfName == ifName;
-          sourceScopeForRule =
-            if isOwnIngress then (ruleSourceScopeForIngress sourceIfName).staticPrefixes else [ ];
+          fromScope = if isOwnIngress then (ruleSourceScopeForIngress sourceIfName).staticPrefixes else [ ];
+
+          sourceScopeForRule = (ruleSourceScopeForIngress sourceIfName).staticPrefixes;
           destinationScopedRules =
             policyRulesFor interfaceName tableId policyRoutingAllocation.tableRulePriority
               policyRoutingAllocation.mainSuppressPriority [ sourceIfName ] [ ]
@@ -414,8 +415,13 @@ builtins.foldl'
             policyRulesFor interfaceName tableId policyRoutingAllocation.tableRulePriority
               policyRoutingAllocation.mainSuppressPriority
               [ sourceIfName ]
-              sourceScopeForRule
+              fromScope
               [ ];
+
+          sourceDiagnosticRules =
+            policyRulesFor interfaceName tableId policyRoutingAllocation.tableRulePriority
+              policyRoutingAllocation.mainSuppressPriority [ sourceIfName ] [ ]
+              sourceScopeForRule;
         in
         if
           sourceIfName == ifName
@@ -432,14 +438,18 @@ builtins.foldl'
         else if isCoreToCoreReturnSideIngress sourceIfName then
 
           lib.optionals (destinationScope != [ ]) destinationScopedRules
-        else if destinationScope != [ ] && sourceScopeForRule != [ ] then
-          destinationScopedRules ++ sourceScopedRules
         else
-          policyRulesFor interfaceName tableId policyRoutingAllocation.tableRulePriority
-            policyRoutingAllocation.mainSuppressPriority
-            [ sourceIfName ]
-            sourceScopeForRule
-            destinationScope
+          (
+            if destinationScope != [ ] && fromScope != [ ] then
+              destinationScopedRules ++ sourceScopedRules
+            else
+              policyRulesFor interfaceName tableId policyRoutingAllocation.tableRulePriority
+                policyRoutingAllocation.mainSuppressPriority
+                [ sourceIfName ]
+                fromScope
+                destinationScope
+          )
+          ++ sourceDiagnosticRules
       ) sourceIfNames;
       forwardingIngressRules =
         let
