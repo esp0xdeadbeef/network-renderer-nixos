@@ -486,58 +486,9 @@ builtins.foldl'
 
       dropForeignDestinationRule =
         rule: (rule.To or null) == null || builtins.elem rule.To ownReachabilityPrefixes;
-      # A TENANT DATA-PATH RULE TAKES THE LANE'S TABLE; THE DNS RETURN RULES DO NOT.
-      #
-      # An access-edge lane on a selector allocates its own slot (1001) while the lane's
-      # table -- the one whose default is installed -- is the policy-facing lane's (1009).
-      # Retargeting every rule (4a2a9856) fixed the data path and broke the resolver,
-      # because the DNS local-origin return rules also carry `From` and depend on the
-      # allocation:
-      #
-      #   measured 2026-12-04 on the cobalt HAT, downstream-selector:
-      #     all rules -> 1009: tenant `dig @10.2.30.1` answered nothing and
-      #     `curl https://…` became `(28) Resolving timed out`
-      #
-      # So only the data-path rules (`rulesForThisInterface` and the forwarding-pair
-      # ingress rules) are retargeted; `localOriginRules` keep their table.
-      laneTableForThisInterface =
-        let
-          lane = ((interfaces.${ifName}.backingRef or { }).lane or { });
-        in
-        if builtins.isInt (lane.tableId or null) then lane.tableId else null;
-      # A HOST-SOURCE RULE IS A RESOLVER IDENTITY, NOT TENANT TRAFFIC.
-      #
-      # Retargeting the single-address rules too moved the access resolver's own outgoing
-      # queries (`from 10.2.30.1`) into the lane table, which carries the default but not
-      # the tenant namespaces, so the cross-tenant `unlock.home.arpa` lookups stopped
-      # resolving while general DNS stayed green:
-      #
-      #   measured 2026-12-04 on the cobalt HAT: after retargeting every scoped rule,
-      #   `client cobalt` -> tang-dns NO-RESOLUTION, tang-dns6 NO-RESOLUTION (they were
-      #   RESOLVED before the retarget), dns still RESOLVED.
-      #
-      # Only rules scoped by a *prefix* (a tenant subnet) move to the lane's table.
-      isHostSource =
-        from:
-        lib.hasSuffix "/32" from || lib.hasSuffix "/128" from;
-      retargetToLaneTable =
-        rule:
-        let
-          from = rule.From or null;
-        in
-        if
-          laneTableForThisInterface != null
-          && builtins.isString from
-          && !(isHostSource from)
-          && (rule.Table or null) == tableId
-        then
-          rule // { Table = laneTableForThisInterface; }
-        else
-          rule;
       allRulesForThisInterface = lib.unique (
         builtins.filter dropForeignDestinationRule (
-          (map retargetToLaneTable (rulesForThisInterface ++ forwardingIngressRules))
-          ++ localOriginRules
+          rulesForThisInterface ++ forwardingIngressRules ++ localOriginRules
         )
       );
       hasMainLookupRuleForSource =
