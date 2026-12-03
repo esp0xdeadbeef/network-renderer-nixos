@@ -484,10 +484,29 @@ let
                     ++ lib.optional (table6 != null) (laneFamilyRule "ipv6" table6)
                 )
                 ++
+                  # A LANE IS SCOPED BY WHERE THE TRAFFIC GOES, NOT BY ITS SOURCE.
+                  #
+                  # These rules took each route's Destination and published it as
+                  # `From = <destination>`, so traffic *sourced* from a routed
+                  # destination was sent into the lane's table. On the cobalt HAT that
+                  # turned the internal-reachability route to the core resolver into
+                  # `from 10.1.1.8 lookup 1001`, and the resolver's own replies
+                  # (src 10.1.1.8) were then routed by the exit table whose default
+                  # points back at the core:
+                  #
+                  #   measured 2026-12-03, upstream-selector:
+                  #     iif p2p-cor-ups-sel oif p2p-cor-ups-sel = 1 packet (loop back)
+                  #     iif p2p-cor-ups-sel oif ppusaacug       = 0
+                  #     /etc/systemd/network/10-p2p-cor-ups-sel.network: From=10.1.1.8/32
+                  #   -> policy/access `dig @10.1.1.8` timed out while the core answered
+                  #      and the query traversed the fabric correctly.
+                  #
+                  # `To` is the destination-scoped form the neighboring rule set
+                  # already uses (`policy-routing/rules.nix` destinationScopeRule).
                   map
                     (destination: {
                       Family = if lib.hasInfix ":" destination then "ipv6" else "ipv4";
-                      From = destination;
+                      To = destination;
                       Priority = canonicalTenantLaneTable + 20000;
                       Table = canonicalTenantLaneTable;
                     })
