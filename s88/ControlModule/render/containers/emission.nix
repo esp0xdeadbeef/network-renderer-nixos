@@ -79,16 +79,15 @@ let
           renderedModel.site.tenantPrefixOwners
         else
           { };
+
       sourceFileFor =
-        key: value:
+        _key: value:
         if builtins.isString (value.sourceFile or null) && value.sourceFile != "" then
           value.sourceFile
+        else if builtins.isString (value.dst or null) && lib.hasPrefix "source:" value.dst then
+          lib.removePrefix "source:" value.dst
         else
-          let
-            parts = lib.splitString "|" key;
-            prefixPart = if builtins.length parts >= 2 then builtins.elemAt parts 1 else "";
-          in
-          if lib.hasPrefix "source:" prefixPart then lib.removePrefix "source:" prefixPart else "";
+          "";
     in
     uniqueStrings (lib.mapAttrsToList sourceFileFor owners);
 

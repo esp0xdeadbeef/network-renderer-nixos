@@ -40,7 +40,10 @@ let
   useExplicitForwarding =
     forwardingIntent != null
     && builtins.isAttrs forwardingIntent
-    && (forwardingIntent.authoritativeUpstreamSelectorForwarding or false);
+    && (
+      builtins.isBool (forwardingIntent.authoritativeUpstreamSelectorForwarding or null)
+      && forwardingIntent.authoritativeUpstreamSelectorForwarding == true
+    );
 
   escapeComment = value: builtins.replaceStrings [ "\\" "\"" ] [ "\\\\" "\\\"" ] value;
 

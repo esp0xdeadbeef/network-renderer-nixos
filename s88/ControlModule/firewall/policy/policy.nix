@@ -221,7 +221,8 @@ let
   useExplicitForwarding =
     forwardingIntent != null
     && builtins.isAttrs forwardingIntent
-    && (forwardingIntent.normalizedExplicitForwardPairs or [ ]) != [ ];
+    && builtins.isList (forwardingIntent.normalizedExplicitForwardPairs or null)
+    && forwardingIntent.normalizedExplicitForwardPairs != [ ];
 
   _validateCommunicationContract =
     if communicationContract != { } then

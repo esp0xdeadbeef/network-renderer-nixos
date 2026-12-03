@@ -158,10 +158,14 @@ let
       ) left;
 
   explicitForwardPairs =
-    if forwardingIntent != null && builtins.isAttrs forwardingIntent then
-      forwardingIntent.normalizedExplicitForwardPairs or [ ]
+    if forwardingIntent == null then
+      [ ]
+    else if !(builtins.isAttrs forwardingIntent) then
+      throw "FS-310-HDS-010-SDS-010-SMS-120: forwardingIntent is not an attribute set where normalizedExplicitForwardPairs was expected"
+    else if builtins.isList (forwardingIntent.normalizedExplicitForwardPairs or null) then
+      forwardingIntent.normalizedExplicitForwardPairs
     else
-      [ ];
+      throw "FS-310-HDS-010-SDS-010-SMS-120: forwarding-intent layer published a forwardingIntent without normalizedExplicitForwardPairs, which it always emits; refusing to read that as 'no explicit forwarding pairs'";
 
   renderExplicitForwardPair =
     pair:

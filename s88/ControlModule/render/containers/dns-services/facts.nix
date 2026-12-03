@@ -315,7 +315,18 @@ let
     && ((pair.action or null) == "accept" || (pair.action or null) == "allow")
     && (pair.trafficType or null) == "dns"
     && builtins.isList (pair."in" or null)
-  ) (forwardingIntent.normalizedExplicitForwardPairs or [ ]);
+  ) (publishedExplicitForwardPairs forwardingIntent);
+
+  publishedExplicitForwardPairs =
+    intent:
+    if intent == null then
+      [ ]
+    else if !(builtins.isAttrs intent) then
+      throw "FS-310-HDS-010-SDS-010-SMS-120: forwardingIntent is not an attribute set where normalizedExplicitForwardPairs was expected"
+    else if builtins.isList (intent.normalizedExplicitForwardPairs or null) then
+      intent.normalizedExplicitForwardPairs
+    else
+      throw "FS-310-HDS-010-SDS-010-SMS-120: forwarding-intent layer published a forwardingIntent without normalizedExplicitForwardPairs, which it always emits; refusing to read that as 'no explicit forwarding pairs'";
 
   explicitDnsServiceEgressPairs = lib.filter (
     pair:
@@ -326,7 +337,7 @@ let
     && builtins.isList (pair."out" or null)
     && builtins.isList (pair.sourcePrefixes or null)
     && pair.sourcePrefixes != [ ]
-  ) (forwardingIntent.normalizedExplicitForwardPairs or [ ]);
+  ) (publishedExplicitForwardPairs forwardingIntent);
 
   sourcePrefixRecord =
     value:

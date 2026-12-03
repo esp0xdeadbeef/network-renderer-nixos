@@ -80,8 +80,7 @@ let
         if isAttrs (container.extraVeths or null) then container.extraVeths else { }
       );
 
-      components = key: lib.splitString "-" key;
-      matches = ifName: key: builtins.elem ifName (components key);
+      matches = ifName: key: (container.extraVeths.${key}.interface or null) == ifName;
       modelInterfaces =
         builtins.attrNames ifs
         ++ builtins.concatMap (ifName: builtins.filter (key: matches ifName key) vethKeys) (

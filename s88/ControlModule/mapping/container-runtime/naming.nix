@@ -4,17 +4,29 @@
 }:
 
 let
-  splitQualifiedUnitId =
+
+  qualifiedUnitName =
     unitName:
     let
-
-      parts = lib.splitString "::" unitName;
+      runtimeTarget = lookup.runtimeTargetForUnit unitName;
+      logicalNode =
+        if builtins.isAttrs (runtimeTarget.logicalNode or null) then runtimeTarget.logicalNode else { };
+      field =
+        name:
+        if logicalNode ? ${name} && builtins.isString logicalNode.${name} && logicalNode.${name} != "" then
+          [ logicalNode.${name} ]
+        else
+          [ ];
     in
-    {
-      inherit parts;
-      local = lookup.runtimeTargetIdForUnit unitName;
-      qualified = lib.concatStringsSep "-" parts;
-    };
+    if builtins.isAttrs logicalNode && logicalNode != { } then
+      lib.concatStringsSep "-" (field "enterprise" ++ field "site" ++ field "name")
+    else
+      throw "FS-310-HDS-010-SDS-010-SMS-120: unit '${unitName}' has no modeled logicalNode; the renderer must not derive a qualified container name by splitting the unit id";
+
+  splitQualifiedUnitId = unitName: {
+    local = lookup.runtimeTargetIdForUnit unitName;
+    qualified = qualifiedUnitName unitName;
+  };
 
   namingUnits = lib.filter lookup.containerEnabledForUnit lookup.deploymentHostContainerNamingUnits;
 

@@ -128,7 +128,8 @@ let
   routeForwardingIntent = forwardingIntent // {
     policyRelationForwardPairs =
       if
-        (forwardingIntent.normalizedExplicitForwardPairs or [ ]) != [ ]
+        builtins.isList (forwardingIntent.normalizedExplicitForwardPairs or null)
+        && forwardingIntent.normalizedExplicitForwardPairs != [ ]
         && (forwardingIntent.nodeForwarding.mode or null) == "explicit-selector-forwarding"
         && (
           (networkBehavior.isSelector or false)

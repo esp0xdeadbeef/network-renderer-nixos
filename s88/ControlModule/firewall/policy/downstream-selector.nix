@@ -1,7 +1,8 @@
-{ lib
-, interfaceView ? null
-, forwardingIntent ? null
-, ...
+{
+  lib,
+  interfaceView ? null,
+  forwardingIntent ? null,
+  ...
 }:
 
 let
@@ -14,13 +15,13 @@ let
   useExplicitForwarding =
     forwardingIntent != null
     && builtins.isAttrs forwardingIntent
-    && (forwardingIntent.authoritativeDownstreamSelectorForwarding or false);
+    && (
+      builtins.isBool (forwardingIntent.authoritativeDownstreamSelectorForwarding or null)
+      && forwardingIntent.authoritativeDownstreamSelectorForwarding == true
+    );
 
   forwardPairs =
-    if useExplicitForwarding then
-      forwardingIntent.downstreamSelectorForwardPairs or [ ]
-    else
-      [ ];
+    if useExplicitForwarding then forwardingIntent.downstreamSelectorForwardPairs or [ ] else [ ];
 
   inputRules = [
     ''

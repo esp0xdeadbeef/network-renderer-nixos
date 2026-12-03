@@ -166,6 +166,24 @@ identity_split_patterns=(
   'elemAt\s*\(\s*(lib\.|builtins\.)?splitString\s+"[^"]*"\s+[^)]*(\b|[./])(name|unitName|id|key|identity|lane|tenant|site|relationId|backingRef)\b'
 )
 
+# The structural exemption, stated as a property of the code and not as a line
+# in a list: splitting a string and re-joining every piece into a NEW name is
+# name generation. `concatStringsSep "-" (filter ... (splitString "-" name))`
+# produces a shorter valid interface name out of a name this renderer is about to
+# create; it reads no field out of the pieces. `elemAt (splitString ...) 1`, or a
+# split whose pieces are then compared or filtered against a value, recovers a
+# fact and is a finding. This check removes only the generation shape.
+is_name_generation() {
+  local file="$1" lineno="$2"
+  local window
+  window="$(sed -n "$((lineno > 2 ? lineno - 2 : 1)),$((lineno + 2))p" "${file}")"
+  # Generation rewrites every piece into a new name; recovery selects or
+  # compares one of them. `map <normalizer>` over the pieces is generation,
+  # `elemAt`/`hasSuffix`/`== "<piece>"` against a piece is recovery.
+  grep -qE 'concatStringsSep|map \(?[a-zA-Z]' <<<"${window}" \
+    && ! grep -qE 'elemAt|hasPrefix|hasSuffix|hasInfix' <<<"${window}"
+}
+
 # ---------------------------------------------------------------------------
 # P3 -- a role, lane or tenant selected from a name.
 #    hasPrefix "overlay"        -> overlayNamesFromRuntime classified an
@@ -280,6 +298,9 @@ scan_patterns() {
         local lineno="${hit%%:*}"
         local text="${hit#*:}"
         is_comment_line "${file}" "${lineno}" && continue
+        if [[ "${rule}" == "identity-split" ]] && is_name_generation "${file}" "${lineno}"; then
+          continue
+        fi
         printf '%s\t%s:%s\t%s\n' "${rule}" "$(rel_path "${file}")" "${lineno}" "$(printf '%s' "${text}" | sed 's/^[[:space:]]*//' | cut -c1-140)"
       done < <(grep -nE -- "${pattern}" "${file}" 2>/dev/null || true)
     done < <(nix_sources "${root}")

@@ -261,10 +261,20 @@ let
     inherit (classes) keepInterfaceRoutesInMain isUpstreamSelectorCoreInterface isAccessGateway;
   };
 
+  publishedExplicitForwardPairs =
+    intent:
+    if intent == null then
+      [ ]
+    else if !(builtins.isAttrs intent) then
+      throw "FS-310-HDS-010-SDS-010-SMS-120: forwardingIntent is not an attribute set where normalizedExplicitForwardPairs was expected"
+    else if builtins.isList (intent.normalizedExplicitForwardPairs or null) then
+      intent.normalizedExplicitForwardPairs
+    else
+      throw "FS-310-HDS-010-SDS-010-SMS-120: forwarding-intent layer published a forwardingIntent without normalizedExplicitForwardPairs, which it always emits; refusing to read that as 'no explicit forwarding pairs'";
+
   dynamicSourceForwardRules =
     let
-      pairs =
-        if forwardingIntent == null then [ ] else forwardingIntent.normalizedExplicitForwardPairs or [ ];
+      pairs = publishedExplicitForwardPairs forwardingIntent;
       fromSourceFiles = lib.concatMap (
         pair:
         if !(builtins.isAttrs pair) || !(builtins.isList (pair.sourceFiles or null)) then
@@ -317,8 +327,7 @@ let
 
   dynamicDestinationForwardRules = import ./container-networks/runtime-destination-forwarding.nix {
     inherit lib;
-    pairs =
-      if forwardingIntent == null then [ ] else forwardingIntent.normalizedExplicitForwardPairs or [ ];
+    pairs = publishedExplicitForwardPairs forwardingIntent;
   };
 
   selfRuntimeTarget =
@@ -456,18 +465,7 @@ let
               laneRef = (interfaces.${ifName}.backingRef or { }).lane or { };
               laneAccess = laneRef.access or null;
               laneTableId = laneRef.tableId or null;
-              # A LANE STATES ITS IDENTITY UNDER SEVERAL MODELLED NAMES.
-              #
-              # The interface lane names the ACCESS NODE (`access-clients`) and
-              # carries the access SCOPE beside it (`cobalt-clients`); a route the
-              # forwarding model emits carries the SCOPE in `lane.access`. Matching
-              # one spelling against the other attributed the IPv6 lane defaults to
-              # a different lane than the interface's, so a lane whose exit was
-              # IPv6-only looked exit-less on the IPv4 side (measured on the cobalt
-              # HAT bundle, 2026-12-02: mine=209 defaults=16 local=2 families=4).
-              #
-              # Every modelled name a lane states is compared; nothing is parsed
-              # out of another name.
+
               laneKeysOfRecord =
                 lane:
                 lib.unique (
@@ -485,12 +483,13 @@ let
                 builtins.any (key: builtins.elem key routeKeys) laneKeys
               ) laneDefaults;
               modeledTablesForLane = lib.unique (map (x: x.tableId) localLaneDefaults);
-              # Evidence for the guard: how many routes this render looked at, and
-              # their families, so a mismatch names the data it compared.
+
               laneDefaultEvidence =
                 "mine=${toString (builtins.length mine)} defaults=${toString (builtins.length laneDefaults)}"
                 + " local=${toString (builtins.length localLaneDefaults)}"
-                + " families=${builtins.concatStringsSep "," (lib.unique (map (x: toString (x.family or "?")) localLaneDefaults))}";
+                + " families=${
+                   builtins.concatStringsSep "," (lib.unique (map (x: toString (x.family or "?")) localLaneDefaults))
+                 }";
             in
             {
               name = ifName;
@@ -520,14 +519,12 @@ let
         in
         {
           byInterface = builtins.listToAttrs (builtins.filter (e: e.value != null) entries);
-          # Per-family lane tables for the rule builder: null means the lane has no
-          # exit default for that family, so no rule may be built for it
-          # (FS-540-045 keeps family cardinality independent; measured on the
-          # cobalt HAT bundle 2026-12-02, where the access-clients uplink tables
-          # had an IPv6 default and no IPv4 default).
+
           familyByInterface = builtins.listToAttrs (
-            map (e: { inherit (e) name; value = e.familyValue; })
-              (builtins.filter (e: e.value != null && e.familyValue != { }) entries)
+            map (e: {
+              inherit (e) name;
+              value = e.familyValue;
+            }) (builtins.filter (e: e.value != null && e.familyValue != { }) entries)
           );
         };
     in
@@ -784,10 +781,9 @@ let
           if matches == [ ] then
             throw "FS-481-HDS-010-SDS-010-SMS-010: multipath ECMP gateway ${gateway} does not resolve to a modeled p2p interface; declare the peer interface in the CPM forwarding model instead of assuming one"
           else if builtins.length matches > 1 then
-            # TWO INTERFACES CLAIM THE SAME NEXT HOP. The ECMP member would have
-            # been whichever came first in attribute order -- a forwarding decision
-            # the model never made (FS-310-HDS-010-SDS-010-SMS-120).
-            throw "FS-481-HDS-010-SDS-010-SMS-010: multipath ECMP gateway ${gateway} resolves to ${toString (builtins.length matches)} modeled p2p interfaces; the renderer will not choose one"
+
+            throw
+              "FS-481-HDS-010-SDS-010-SMS-010: multipath ECMP gateway ${gateway} resolves to ${toString (builtins.length matches)} modeled p2p interfaces; the renderer will not choose one"
           else
             let
               name = builtins.head matches;

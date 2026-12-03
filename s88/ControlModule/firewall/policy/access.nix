@@ -14,14 +14,6 @@ let
       lib.unique (lib.filter (value: builtins.isString value && value != "") values)
     );
 
-  # A LOCAL ADAPTER IS A PUBLISHED ROLE, NOT "NEITHER WAN NOR P2P".
-  #
-  # Both lists below were built from `sourceKind` negations, so every transit,
-  # overlay and egress interface was a local adapter -- the exclusion rule that
-  # FS-310-HDS-010-SDS-010-SMS-120 names as a defect. The model publishes
-  # `roles.localAdapter` on every interface (FS-310-HDS-020-SDS-010-SMS-060); it
-  # is read here, and an interface with no published roles record fails closed
-  # instead of being classified by what it is not.
   roleOfEntry =
     entry: role:
     let
@@ -87,14 +79,28 @@ let
       ;
   };
 
-  useExplicitForwarding =
+  publishedAccessForwarding =
     forwardingIntent != null
     && builtins.isAttrs forwardingIntent
-    && (forwardingIntent.authoritativeAccessForwarding or false);
+    && builtins.isBool (forwardingIntent.authoritativeAccessForwarding or null);
+
+  useExplicitForwarding =
+    publishedAccessForwarding && forwardingIntent.authoritativeAccessForwarding == true;
+
+  publishedPairList =
+    field:
+    if forwardingIntent == null then
+      [ ]
+    else if
+      !(builtins.isAttrs forwardingIntent) || builtins.isList (forwardingIntent.${field} or null)
+    then
+      forwardingIntent.${field}
+    else
+      throw "FS-310-HDS-010-SDS-010-SMS-120: forwarding-intent layer published a forwardingIntent without the ${field} list it always emits; refusing to read that as 'no forwarding pairs'";
 
   forwardPairs =
     if useExplicitForwarding then
-      forwardingIntent.accessForwardPairs or [ ]
+      publishedPairList "accessForwardPairs"
     else
       lib.optionals (localAdapterNames != [ ] && uplinkNames != [ ]) [
         {

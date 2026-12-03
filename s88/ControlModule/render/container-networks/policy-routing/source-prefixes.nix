@@ -15,34 +15,35 @@ let
   entryFor =
     key: value:
     let
-      parts = lib.splitString "|" key;
-      familyPart = if builtins.length parts >= 1 then builtins.elemAt parts 0 else "";
-      prefixPart = if builtins.length parts >= 2 then builtins.elemAt parts 1 else "";
-      family = if familyPart == "6" then 6 else 4;
+      family = value.family or null;
+      dst = value.dst or null;
       owner = value.owner or null;
-      sourceFile =
-        if builtins.isString (value.sourceFile or null) && value.sourceFile != "" then
-          value.sourceFile
-        else if lib.hasPrefix "source:" prefixPart then
-          lib.removePrefix "source:" prefixPart
-        else
-          null;
+      sourceFile = value.sourceFile or null;
+      sourceKeyed = builtins.isString dst && lib.hasPrefix "source:" dst;
     in
     if !(builtins.isString owner) || owner == "" then
       null
-    else if sourceFile != null then
+    else if !(builtins.isInt family) || !(family == 4 || family == 6) then
+      throw "FS-310-HDS-010-SDS-010-SMS-120: tenantPrefixOwners record '${key}' publishes no address family (got ${builtins.toJSON family}); the renderer must not infer it from the map key or default it to IPv4"
+    else if !(builtins.isString dst) || dst == "" then
+      throw "FS-310-HDS-010-SDS-010-SMS-120: tenantPrefixOwners record '${key}' publishes no dst; the renderer must not slice it out of the map key"
+    else if builtins.isString sourceFile && sourceFile != "" then
       {
         inherit family owner sourceFile;
         kind = "sourceFile";
       }
-    else if prefixPart != "" then
+    else if sourceKeyed then
       {
         inherit family owner;
-        prefix = prefixPart;
-        kind = "static";
+        sourceFile = lib.removePrefix "source:" dst;
+        kind = "sourceFile";
       }
     else
-      null;
+      {
+        inherit family owner;
+        prefix = dst;
+        kind = "static";
+      };
 
   entries = lib.filter (entry: entry != null) (lib.mapAttrsToList entryFor tenantPrefixOwners);
 
