@@ -355,8 +355,13 @@ scan_ambiguous_lookup() {
           headvar = substr(line[i], RSTART, RLENGTH)
           sub(/^builtins\.head[[:space:]]+/, "", headvar)
           guarded = 0
-          for (j = i; j >= 1 && i - j <= 8; j--) {
-            if (j != i && (line[j] ~ /^[[:space:]]*$/ || line[j] ~ /=[[:space:]]*$/)) break
+          for (j = i; j >= 1 && i - j <= 12; j--) {
+            # A blank line may sit between a multi-clause guard and its head:
+            # `else if length matches > 1 then\n\n  throw ...\nelse let name =
+            # builtins.head matches`. Stopping at the blank line made that guard
+            # invisible (measured in container-networks.nix, ECMP gateway
+            # resolution). Only an assignment ending in `=` ends the window.
+            if (j != i && line[j] ~ /=[[:space:]]*$/) break
             if (line[j] ~ ("(builtins\\.)?length[[:space:]]+" headvar "[[:space:]]*==[[:space:]]*1")) guarded = 1
             # THE NEGATED FORM IS ALSO A GUARD: `else if length <var> != 1 then
             # throw ...` means the `head` below it is reached only when exactly one
