@@ -472,26 +472,6 @@ builtins.foldl'
         )
       );
     in
-    # A LANE THAT DECLARES NO POLICY SCOPE GETS NO RULES.
-    #
-    # The CPM publishes `policyRouting = "none"` (with a reason) for a lane with no exit
-    # default -- e.g. an access-edge lane on a selector, whose exit lives on the
-    # policy-facing lane. Emitting a rule from the allocation slot sends traffic into a
-    # table with no default:
-    #
-    #   measured 2026-12-04 on the cobalt HAT, downstream-selector:
-    #     bundle lane (p2p-access-clients-downstream-selector): tableId=1009,
-    #     policyRouting="none", reason="no-exit-default"
-    #     rendered: `from 10.2.30.0/24 iif pacds lookup 1001 suppress_prefixlength 0`
-    #   -> the tenant SYN from the access stopped at the selector, and https was 000.
-    #
-    # The interface keeps its routes; only the rules are withheld.
-    if
-      ((interfaces.${ifName}.backingRef or { }).lane or { }).policyRouting or null
-      == "none"
-    then
-      acc
-    else
     {
       routes =
         let
