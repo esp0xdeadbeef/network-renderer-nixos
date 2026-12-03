@@ -201,7 +201,23 @@ in
     // tenantPrefixSourceFileMounts
     // reservationRuntimeSourceFileMounts;
 
-  extraVeths = renderedModel.veths or { };
+  # THE CONTAINER OPTION TAKES hostBridge, NOT THE RENDERER'S BOOKKEEPING.
+  #
+  # `vethsForInterfaces` emits `{ <hostVethName> = { hostBridge; interface = <modeled
+  # ifName>; }; }`: the `interface` field lets the platform binding map a host veth
+  # back to the modeled interface. Handing the same attrset to
+  # `containers.<name>.extraVeths` fails, because that submodule defines only
+  # `hostBridge`, `hostAddress` and `hostAddress6`:
+  #
+  #   error: The option `containers.access-clients.extraVeths.accc-cba2ds-d2a.interface`
+  #   does not exist ... Did you mean ...hostBridge, ...hostAddress, ...hostAddress6?
+  #
+  # measured 2026-12-03 evaluating nixosConfigurations.s-sigma. Strip the renderer's
+  # own field here; the platform binding keeps it.
+  extraVeths =
+    builtins.mapAttrs
+      (_hostVeth: veth: removeAttrs veth [ "interface" ])
+      (if builtins.isAttrs (renderedModel.veths or null) then renderedModel.veths else { });
 
   allowedDevices = uniqueAllowedDevices (
     if renderedModel ? allowedDevices && builtins.isList renderedModel.allowedDevices then
