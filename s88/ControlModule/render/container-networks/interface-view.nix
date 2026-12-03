@@ -67,17 +67,36 @@ let
     in
     lib.unique (explicitUplinks ++ laneUplinks);
 
+  # THE MODEL'S LANE TABLE WINS OVER THE INTERFACE'S OWN ALLOCATION SLOT.
+  #
+  # An access-facing lane on a selector allocates its own slot (1001..1008) while the
+  # lane's exit table -- the one whose default is installed -- is the policy-facing
+  # lane's (1009..1016). The model publishes both; the rule must select the lane's
+  # table or tenant traffic lands in a table with no default:
+  #
+  #   measured 2026-12-04 on the cobalt HAT, downstream-selector:
+  #     alloc 1001, lane.tableId 1009
+  #     rule `from 10.2.30.0/24 iif pacds lookup 1001`  (table 1001 has no default)
+  #     defaults live in 1009..1016
+  #   -> the tenant SYN from the access stopped at the selector.
+  #
+  # The allocation remains the fallback for an interface whose lane names no table.
   policyTableForRenderedName =
     name:
     let
       ifName = interfaceKeyForRenderedName name;
       iface = if ifName == null then { } else interfaces.${ifName} or { };
+      backingRef = iface.backingRef or null;
+      lane = if builtins.isAttrs backingRef && builtins.isAttrs (backingRef.lane or null) then backingRef.lane else { };
+      laneTable = if builtins.isInt (lane.tableId or null) then lane.tableId else null;
       allocation = iface.policyRoutingAllocation or null;
+      allocationTable =
+        if builtins.isAttrs allocation && builtins.isInt (allocation.tableId or null) then
+          allocation.tableId
+        else
+          null;
     in
-    if builtins.isAttrs allocation && builtins.isInt (allocation.tableId or null) then
-      allocation.tableId
-    else
-      null;
+    if laneTable != null then laneTable else allocationTable;
 
   sourceKindForRenderedName =
     name:
