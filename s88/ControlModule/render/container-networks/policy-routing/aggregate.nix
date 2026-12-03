@@ -113,7 +113,19 @@ builtins.foldl'
           }
         else
           sourcePrefixes.forInterface interfaceName;
-      forwardingMainScope = forwardingSourceScope.forSourceInterface interfaceName;
+      # The source-scoped rules also come from the forwarding pairs, not only from the
+      # tenant prefix scope -- so a scope-less lane must drop both sources.
+      forwardingMainScope =
+        if
+          ((interfaces.${ifName}.backingRef or { }).lane or { }).policyRouting or null
+          == "none"
+        then
+          {
+            staticPrefixes = [ ];
+            sourceFiles = [ ];
+          }
+        else
+          forwardingSourceScope.forSourceInterface interfaceName;
       scopedRuleSource = ruleSourceScope.forInterface interfaceName sourceScope;
       emptyScope = {
         staticPrefixes = [ ];
