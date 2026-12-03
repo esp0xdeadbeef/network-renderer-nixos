@@ -240,6 +240,7 @@ let
       ;
     inherit (interfaceView) interfaceNames renderedInterfaceNames;
     inherit canonicalPolicyRoutesByInterface modelledTenantPrefixes;
+    inherit (canonicalRouteProjection) laneRuleDestinationsByInterface;
     inherit canonicalTenantLaneTableByInterface;
     canonicalTenantLaneFamilyTableByInterface = canonicalRouteProjection.laneFamilyTableByInterface;
     inherit relationEgressInterfaces;
@@ -530,6 +531,35 @@ let
     in
     {
       byInterface = lib.mapAttrs (_: es: builtins.map (e: e.route) es) (lib.groupBy (e: e._ifName) keyed);
+
+      # ONLY REAL LANE DESTINATIONS BECOME LANE RULES.
+      #
+      # `interface-units.nix` turns the destinations of the routes on an interface
+      # into scoped policy rules. An internal-reachability route is not a lane
+      # destination: it is how a hop reaches a modelled host, and the resolver's
+      # owner prefix is exactly that. Publishing it as a rule sent the core
+      # resolver's replies (src 10.1.1.8) into the lane's exit table, whose default
+      # points back at the core:
+      #
+      #   measured 2026-12-03 on the cobalt HAT, upstream-selector:
+      #     iif p2p-cor-ups-sel oif p2p-cor-ups-sel = 1 packet (reply looped back)
+      #     iif p2p-cor-ups-sel oif ppusaacug       = 0
+      #     /etc/systemd/network/10-p2p-cor-ups-sel.network:7944 From=10.1.1.8/32
+      #   and `dig @10.1.1.8` from the policy timed out while the core answered.
+      laneRuleDestinationsByInterface =
+        let
+          entries = builtins.concatMap
+            (r:
+              let renderedName = modelledNameFor r; in
+              if renderedName == null
+              || !(builtins.isInt (r.tableId or null))
+              || (r.kind or null) == "internal-reachability"
+              then [ ]
+              else [ { ifName = renderedName; dst = r.dst or null; } ])
+            mine;
+        in
+        lib.mapAttrs (_: es: lib.unique (builtins.filter builtins.isString (map (e: e.dst) es)))
+          (lib.groupBy (e: e.ifName) entries);
 
       tenantLaneTableByInterface =
         if advertisedDefaults == [ ] || tenantIfNames == [ ] then

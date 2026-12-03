@@ -2,6 +2,7 @@
   lib,
   containerModel,
   canonicalPolicyRoutesByInterface ? { },
+  laneRuleDestinationsByInterface ? { },
   canonicalTenantLaneTableByInterface ? { },
   canonicalTenantLaneFamilyTableByInterface ? { },
   modelledTenantPrefixes ? [ ],
@@ -493,9 +494,7 @@ let
                     })
                     (
                       lib.optionals (canonicalTenantLaneTable != null) (
-                        lib.unique (
-                          map (route: route.Destination or "") (canonicalPolicyRoutesByInterface.${ifName} or [ ])
-                        )
+                        laneRuleDestinationsByInterface.${ifName} or [ ]
                       )
                     )
                 ++ lib.optional (localOriginEgressRuleFor ifName interfaceName iface != null) (
