@@ -74,6 +74,26 @@ let
       mainFallbackRule
     ];
   unscopedRules = lib.concatMap rulesForIngress ingressInterfaces;
+
+  # A `From` RULE STATES WHERE A PREFIX IS, NOT WHERE A TABLE IS REACHABLE FROM.
+  #
+  # The table rules are emitted for every interface that feeds the table (the accepted
+  # forwarding set); the source-scoped rules were emitted for the same set, which made one
+  # interface publish `From` rules for another lane's prefixes:
+  #
+  #   measured 2026-12-04 on the cobalt HAT, policy, table 1009 (the vpn lane):
+  #     1009: from 10.2.30.0/24 iif down-clie lookup 1009 suppress_prefixlength 0
+  #     1010: from 10.2.30.0/24 iif down-clie lookup 1010 suppress_prefixlength 0
+  #   -> the tenant's own egress rule (`lookup 1004` at priority 10004) was shadowed, and
+  #      `ip route get 1.1.1.1 from 10.2.30.100` was unreachable: tables 1009/1010 hold no
+  #      route to the internet.
+  #
+  # The prefix belongs to the interface whose lane names its access, so the scoped rules are
+  # emitted only for this interface's own ingress. If it is not among the ingress interfaces
+  # (fixtures that scope a table without its own interface), the previous behaviour stands.
+  selfRendered = renderedInterfaceNames.${interfaceName} or interfaceName;
+  selfIngress = lib.filter (name: name == selfRendered) ingressInterfaces;
+  scopeIngress = if selfIngress == [ ] then ingressInterfaces else selfIngress;
 in
 if sourceIfNames == [ ] then
   [ ]
@@ -81,7 +101,9 @@ else if destinationScoped then
   lib.concatMap (prefix: map (destinationScopeRule prefix) unscopedRules) destinationPrefixes
 else if scoped then
   lib.concatMap (
-    prefix: (map (scopeRule prefix) unscopedRules) ++ (map (destinationScopeRule prefix) unscopedRules)
+    prefix:
+    (map (scopeRule prefix) (lib.concatMap rulesForIngress scopeIngress))
+    ++ (map (destinationScopeRule prefix) unscopedRules)
   ) sourcePrefixes
 else
   unscopedRules
