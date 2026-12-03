@@ -422,23 +422,7 @@ builtins.foldl'
               lib.filter (prefix: builtins.elem prefix.prefix ownPrefixSet) (
                 destinationScopeForIngress sourceIfName
               );
-          # A `From` RULE IS THE SOURCE INTERFACE'S OWN STATEMENT.
-          #
-          # This block runs once per interface (one table), looping over the interfaces that
-          # feed it. Taking the *source* interface's scope here made one interface publish
-          # `From` rules for another lane's prefixes:
-          #
-          #   measured 2026-12-04 on the cobalt HAT, policy:
-          #     1009:  from 10.2.30.0/24 iif down-clie lookup 1009   (vpn lane's block)
-          #     1010:  from 10.2.30.0/24 iif down-clie lookup 1010   (onyx lane's block)
-          #     10004: from 10.2.30.0/24 iif down-clie lookup 1004   (its own block)
-          #   -> first match wins, so the tenant's egress was diverted into tables with no
-          #      internet route and `ip route get 1.1.1.1 from 10.2.30.100` was unreachable.
-          #
-          # Only the interface that carries the prefix states where it is; a foreign source
-          # contributes the table rule (an `iif`), never a `From` scope.
-          sourceScopeForRule =
-            if sourceIfName == ifName then (ruleSourceScopeForIngress sourceIfName).staticPrefixes else [ ];
+          sourceScopeForRule = (ruleSourceScopeForIngress sourceIfName).staticPrefixes;
           destinationScopedRules =
             policyRulesFor interfaceName tableId policyRoutingAllocation.tableRulePriority
               policyRoutingAllocation.mainSuppressPriority [ sourceIfName ] [ ]
