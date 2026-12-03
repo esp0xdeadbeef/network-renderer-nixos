@@ -73,6 +73,27 @@ this area that "made the HAT work" by choosing a table has had to be reverted.
    because the environment lacks them.
 
 
+## Before a local run: the Nix store must be writable
+
+`nix store ping` failing with
+
+    error: cannot connect to socket at '/nix/var/nix/daemon-socket/socket': Connection refused
+    systemctl is-active nix-daemon.socket   -> failed (Result: service-start-limit-hit)
+
+is usually read as "the daemon died". Check the mount first:
+
+    findmnt -no TARGET,OPTIONS /nix/store     # 'ro' here means nothing can be evaluated
+    touch /nix/store/.permtest               # 'Read-only file system' confirms it
+    nix --store local store add-file /etc/hostname
+                                             # 'big-lock: Permission denied' confirms it
+
+A read-only store makes the daemon's start-limit failure a consequence, not the
+fault: restarting it cannot help. The fix is `mount -o remount,rw /nix/store` as
+root, or a reboot into a writable mount. Until that is done, no test, no lock bump
+and no render can run here, and CI is the only evaluator left. Recorded because it
+cost a session: every `cannot connect to socket` from this box was this, and it
+looks identical to a crashed daemon.
+
 ## Renderer Boundary — Fix It Upstream, The Renderer Only Gets Smaller
 
 A renderer maps named realization facts from the validated canonical bundle. It
