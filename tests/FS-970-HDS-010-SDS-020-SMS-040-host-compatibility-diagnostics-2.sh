@@ -15,12 +15,22 @@ REPO_ROOT="${repo_root}" nix eval --impure --raw --expr '
       import (repoRoot + "/s88/ControlModule/render/host-compatibility-diagnostics.nix") {
         inherit lib config vmNicHandled;
       };
+    # The host-local case is a reservation set DECLARED ON THE HOST -- the fact the
+    # warning is about -- not a service whose name happens to start with gen-kea-.
     compatibility = diagnose {
-      systemd.services."gen-kea-vlan2".serviceConfig.ExecStartPost = [ "opaque-command" ];
+      services.kea.dhcp4.settings.reservations = [
+        {
+          hostname = "opaque-host";
+          hw-address = "00:11:22:33:44:55";
+          ip-address = "192.0.2.10";
+        }
+      ];
       virtualisation.qemu.networkingOptions = [ "opaque-local-option" ];
     } false;
+    # The renderer-owned case: the reservations come from the renderer materialized
+    # set, so the host declares none.
     canonical = diagnose {
-      systemd.services."gen-kea-vlan2".serviceConfig.ExecStart = "renderer-owned-generator";
+      services.kea.dhcp4.settings.reservations = [ ];
       virtualisation.qemu.networkingOptions = [ "renderer-owned-option" ];
     } true;
     messages = builtins.concatStringsSep "\n" compatibility.warnings;
@@ -35,7 +45,7 @@ REPO_ROOT="${repo_root}" nix eval --impure --raw --expr '
         "VM NIC compatibility warning lost its controlled code"
       && require (canonical.warnings == [ ])
         "canonical renderer-owned composition produced a compatibility warning"
-      && require (!lib.hasInfix "opaque-command" messages && !lib.hasInfix "opaque-local-option" messages)
+      && require (!lib.hasInfix "opaque-host" messages && !lib.hasInfix "opaque-local-option" messages)
         "diagnostics leaked host-local material"
     then "ok" else throw "unreachable"
 ' >/dev/null
