@@ -55,7 +55,25 @@ let
       throw "FS-310-HDS-010-SDS-010-SMS-130: interface '${ifName}' policyRoutingAllocation.source must be 'control-plane-model' or 'provider-contract'"
     else
       {
-        tableId = positiveInt ifName "tableId" (allocation.tableId or null);
+        # THE LANE'S TABLE WINS OVER THE INTERFACE'S ALLOCATION SLOT.
+        #
+        # An access-edge lane on a selector allocates its own slot (1001) while its
+        # lane's table -- the one whose default is installed -- is the policy-facing
+        # lane's (1009). Every rule built from this allocation therefore pointed at a
+        # table with no default:
+        #
+        #   measured 2026-12-04 on the cobalt HAT, downstream-selector:
+        #     alloc 1001, lane.tableId 1009
+        #     rendered `from 10.2.30.0/24 iif pacds lookup 1001` (no default in 1001)
+        #   -> the tenant SYN from the access stopped at the selector; https -> 000.
+        tableId =
+          let
+            lane = ((interfaces.${ifName}.backingRef or { }).lane or { });
+          in
+          if builtins.isInt (lane.tableId or null) then
+            lane.tableId
+          else
+            positiveInt ifName "tableId" (allocation.tableId or null);
         priority = positiveInt ifName "priority" (allocation.priority or null);
         tableRulePriority = positiveInt ifName "tableRulePriority" (allocation.tableRulePriority or null);
         dynamicRulePriority = positiveInt ifName "dynamicRulePriority" (

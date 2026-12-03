@@ -96,25 +96,7 @@ let
         else
           null;
     in
-    # A LANE THAT DECLARES NO POLICY SCOPE GETS NO RULE.
-    #
-    # The model publishes `policyRouting = "none"` (with a reason) for a lane that has
-    # no exit default -- e.g. an access-edge lane on a selector, whose exit lives on the
-    # policy-facing lane. Emitting a rule for it sends traffic into a table that has no
-    # default:
-    #
-    #   measured 2026-12-04 on the cobalt HAT, downstream-selector:
-    #     bundle lane: tableId=1009, policyRouting="none", reason="no-exit-default"
-    #     rendered:    `from 10.2.30.0/24 iif pacds lookup 1001`   (the allocation)
-    #   -> the tenant SYN from the access stopped at the selector.
-    #
-    # A `null` table makes every caller skip the rule; the interface keeps its routes.
-    if (lane.policyRouting or null) == "none" then
-      null
-    else if laneTable != null then
-      laneTable
-    else
-      allocationTable;
+    if laneTable != null then laneTable else allocationTable;
 
   sourceKindForRenderedName =
     name:
