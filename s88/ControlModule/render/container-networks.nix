@@ -553,7 +553,14 @@ let
               let renderedName = modelledNameFor r; in
               if renderedName == null
               || !(builtins.isInt (r.tableId or null))
-              || (r.kind or null) == "internal-reachability"
+              # ANY *-REACHABILITY ROUTE IS TRANSPORT, NOT A LANE DESTINATION.
+              #
+              # Filtering only `internal-reachability` left `10.1.1.8/32` with kind
+              # `service-endpoint-reachability` in the rule set, which is what still
+              # produced `From=10.1.1.8/32 Priority=21001 Table=1001` in
+              # `/etc/systemd/network/10-pcvgcus.network` on the upstream-selector and
+              # looped the core resolver's replies back to the core.
+              || lib.hasSuffix "-reachability" (r.kind or "")
               then [ ]
               else [ { ifName = renderedName; dst = r.dst or null; } ])
             mine;
