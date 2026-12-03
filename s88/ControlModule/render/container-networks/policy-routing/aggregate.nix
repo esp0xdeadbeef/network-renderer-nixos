@@ -422,32 +422,7 @@ builtins.foldl'
               lib.filter (prefix: builtins.elem prefix.prefix ownPrefixSet) (
                 destinationScopeForIngress sourceIfName
               );
-          # A `From` RULE IS THE SOURCE INTERFACE'S OWN STATEMENT.
-          #
-          # This block runs once per interface (one table), looping over the interfaces that
-          # feed it. Taking the *source* interface's scope here made one interface publish
-          # `From` rules for another lane's prefixes:
-          #
-          #   measured 2026-12-04 on the cobalt HAT, policy:
-          #     1009:  from 10.2.30.0/24 iif down-clie lookup 1009   (the vpn lane's block)
-          #     1010:  from 10.2.30.0/24 iif down-clie lookup 1010   (the onyx lane's block)
-          #     10004: from 10.2.30.0/24 iif down-clie lookup 1004   (dynamic ingress rule)
-          #   -> the first match wins, so the tenant's egress was diverted into tables with
-          #      no internet route and `ip route get 1.1.1.1 from 10.2.30.100` was unreachable.
-          #
-          # A selector, on the other hand, MUST carry the per-lane diagnostic/return rule for
-          # every lane it fronts (FS-370-HDS-010-SDS-010-SMS-120), which is why the first
-          # version of this change failed with `missing per-lane ip rule diagnostic for
-          # downstream-selector lane access-clients`.
-          sourceScopeForRule =
-            if
-              sourceIfName == ifName
-              || isDownstreamSelectorPolicyInterface interfaceName
-              || isUpstreamSelectorPolicyInterface interfaceName
-            then
-              (ruleSourceScopeForIngress sourceIfName).staticPrefixes
-            else
-              [ ];
+          sourceScopeForRule = (ruleSourceScopeForIngress sourceIfName).staticPrefixes;
           destinationScopedRules =
             policyRulesFor interfaceName tableId policyRoutingAllocation.tableRulePriority
               policyRoutingAllocation.mainSuppressPriority [ sourceIfName ] [ ]
