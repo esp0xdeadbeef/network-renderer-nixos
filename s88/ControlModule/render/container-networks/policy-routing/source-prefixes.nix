@@ -25,13 +25,27 @@ let
       null
     else if !(builtins.isInt family) || !(family == 4 || family == 6) then
       throw "FS-310-HDS-010-SDS-010-SMS-120: tenantPrefixOwners record '${key}' publishes no address family (got ${builtins.toJSON family}); the renderer must not infer it from the map key or default it to IPv4"
-    else if !(builtins.isString dst) || dst == "" then
-      throw "FS-310-HDS-010-SDS-010-SMS-120: tenantPrefixOwners record '${key}' publishes no dst; the renderer must not slice it out of the map key"
+    # A RUNTIME-SOURCED PREFIX HAS NO dst, AND CANNOT.
+    #
+    # A record whose prefix is read from a provider file at runtime publishes
+    # `sourceFile` and no `dst` -- the prefix does not exist until the file does.
+    # Requiring `dst` first made every such record a hard failure:
+    #
+    #   error: FS-310-HDS-010-SDS-010-SMS-120: tenantPrefixOwners record
+    #   '6|source:/run/secrets/subnet-ipv6-vlan2' publishes no dst; the renderer
+    #   must not slice it out of the map key
+    #
+    # measured 2026-12-03 evaluating nixosConfigurations.s-sigma. The model states
+    # the identity (`sourceFile`); the renderer must read it, not demand a dst it
+    # cannot have. The `source:`-prefixed dst form stays supported for producers
+    # that publish it that way.
     else if builtins.isString sourceFile && sourceFile != "" then
       {
         inherit family owner sourceFile;
         kind = "sourceFile";
       }
+    else if !(builtins.isString dst) || dst == "" then
+      throw "FS-310-HDS-010-SDS-010-SMS-120: tenantPrefixOwners record '${key}' publishes no dst and no sourceFile; the renderer must not slice either out of the map key"
     else if sourceKeyed then
       {
         inherit family owner;
