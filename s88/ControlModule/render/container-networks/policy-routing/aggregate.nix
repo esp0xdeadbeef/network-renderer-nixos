@@ -486,9 +486,47 @@ builtins.foldl'
 
       dropForeignDestinationRule =
         rule: (rule.To or null) == null || builtins.elem rule.To ownReachabilityPrefixes;
+      # THE TENANT DATA-PATH RULE ON AN ACCESS-EDGE LANE TAKES THE LANE'S TABLE.
+      #
+      # On a downstream selector an access-edge lane allocates its own slot (1001) while
+      # the lane's table -- the one whose default is installed -- is the policy-facing
+      # lane's (1009). The scoped rule for the tenant prefix therefore sent tenant
+      # traffic into a table with no default, and the dows answered the SYN with
+      # `ICMP net 1.1.1.1 unreachable`:
+      #
+      #   measured 2026-12-04, downstream-selector:
+      #     `from 10.2.30.0/24 iif pacds lookup 1001`  (1001 has no default)
+      #
+      # Retargeting every scoped rule fixed that and broke cross-tenant DNS (tang-dns and
+      # tang-dns6 became NO-RESOLUTION), because the same shape appears on the
+      # fabric-facing lanes the forward zones depend on. The discriminator the model does
+      # publish is the lane KIND: only `access-edge` is the tenant entry from an access.
+      # Host-source (/32, /128) rules -- resolver identities -- are never retargeted.
+      laneForThisInterface =
+        ((interfaces.${ifName}.backingRef or { }).lane or { });
+      laneTableForThisInterface =
+        if builtins.isInt (laneForThisInterface.tableId or null) then laneForThisInterface.tableId else null;
+      laneKindForThisInterface = laneForThisInterface.kind or null;
+      isHostSource = from: lib.hasSuffix "/32" from || lib.hasSuffix "/128" from;
+      retargetToLaneTable =
+        rule:
+        let
+          from = rule.From or null;
+        in
+        if
+          laneTableForThisInterface != null
+          && laneKindForThisInterface == "access-edge"
+          && builtins.isString from
+          && !(isHostSource from)
+          && (rule.Table or null) == tableId
+        then
+          rule // { Table = laneTableForThisInterface; }
+        else
+          rule;
       allRulesForThisInterface = lib.unique (
         builtins.filter dropForeignDestinationRule (
-          rulesForThisInterface ++ forwardingIngressRules ++ localOriginRules
+          (map retargetToLaneTable (rulesForThisInterface ++ forwardingIngressRules))
+          ++ localOriginRules
         )
       );
       hasMainLookupRuleForSource =
