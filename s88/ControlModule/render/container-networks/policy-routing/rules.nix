@@ -33,12 +33,22 @@ let
   # `SuppressPrefixLength = 0` gives exactly that: specific routes in the lane table
   # still apply, its default does not, and the lookup continues to main. The
   # neighboring `mainFallbackRuleFor` already uses the same mechanism.
+  # THE SUPPRESSION BELONGS TO THE INGRESS-ONLY RULE, NOT TO A SCOPED ONE.
+  #
+  # `SuppressPrefixLength = 0` stops the lane table's default from capturing traffic that
+  # belongs to another lane -- right for the bare `iif` rule the return path uses, wrong
+  # for a rule scoped by a source prefix, whose whole purpose is to send that source out
+  # the lane's default:
+  #
+  #   measured 2026-12-04 on the cobalt HAT, downstream-selector:
+  #     rule `from 10.2.30.0/24 iif pacds lookup 1009 suppress_prefixlength 0`
+  #     -> the dows answered the tenant's SYN with `ICMP net 1.1.1.1 unreachable`
+  #        because the default in 1009 was suppressed and nothing else matched.
   tableRuleFor = incomingInterface: {
     Family = "both";
     IncomingInterface = incomingInterface;
     Priority = tableRulePriority;
     Table = tableId;
-    SuppressPrefixLength = 0;
   };
   mainFallbackRuleFor = incomingInterface: {
     Family = "both";
@@ -84,4 +94,8 @@ else if scoped then
     prefix: (map (scopeRule prefix) unscopedRules) ++ (map (destinationScopeRule prefix) unscopedRules)
   ) sourcePrefixes
 else
-  unscopedRules
+  # The bare ingress rule keeps the default suppressed (return-path traffic must fall
+  # through to main); a scoped rule must not.
+  map
+    (rule: if (rule.Table or null) == tableId then rule // { SuppressPrefixLength = 0; } else rule)
+    unscopedRules
