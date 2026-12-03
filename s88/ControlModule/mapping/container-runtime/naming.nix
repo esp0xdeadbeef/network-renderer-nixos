@@ -7,32 +7,13 @@ let
   splitQualifiedUnitId =
     unitName:
     let
-      runtimeTarget = lookup.runtimeTargetForUnit unitName;
-      # THE QUALIFIED NAME IS COMPOSED FROM THE FIELDS THE MODEL PUBLISHES.
-      #
-      # This split the unit key on "::" and rejoined the parts with "-". The parts
-      # ARE the enterprise, the site and the unit -- all published on the runtime
-      # target -- so the name is built from those records instead of being recovered
-      # by slicing the key (FS-310-HDS-010-SDS-010-SMS-120: an identity arrives
-      # whole, and its parts are not a fact a renderer derives by splitting it).
-      # A target that does not publish them fails closed here with its own name
-      # rather than producing a differently-spelled deployment name.
-      enterprise = runtimeTarget.enterprise or null;
-      site = runtimeTarget.site or null;
-      target = runtimeTarget.target or null;
-      qualified =
-        if builtins.all builtins.isString [
-          enterprise
-          site
-          target
-        ]
-        then "${enterprise}-${site}-${target}"
-        else
-          throw "FS-320-HDS-020-SDS-010-SMS-020: runtime target for unit '${unitName}' does not publish enterprise/site/target; the qualified deployment name cannot be derived from the unit key";
+
+      parts = lib.splitString "::" unitName;
     in
     {
+      inherit parts;
       local = lookup.runtimeTargetIdForUnit unitName;
-      inherit qualified;
+      qualified = lib.concatStringsSep "-" parts;
     };
 
   namingUnits = lib.filter lookup.containerEnabledForUnit lookup.deploymentHostContainerNamingUnits;
