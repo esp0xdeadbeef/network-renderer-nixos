@@ -87,7 +87,32 @@ builtins.foldl'
             ) interfaceNames
           );
       sourceIfNames = lib.unique (baseSourceIfNames ++ policyIngressLocalSourceIfNames);
-      sourceScope = sourcePrefixes.forInterface interfaceName;
+      # A SCOPE-LESS LANE GETS NO SOURCE-SCOPED RULES -- BUT KEEPS ITS OWN.
+      #
+      # FS-370 still requires the interface's per-lane diagnostic/return rules
+      # (`To=10.1.0.0/32 iif=pdspaac ...`), which is why withholding *all* rules for the
+      # interface failed closed. The rule that misroutes tenant traffic is the
+      # source-scoped one:
+      #
+      #   measured 2026-12-04 on the cobalt HAT, downstream-selector:
+      #     bundle lane (p2p-access-clients-downstream-selector): tableId=1009,
+      #     policyRouting="none", reason="no-exit-default"
+      #     rendered: `from 10.2.30.0/24 iif pacds lookup 1001 suppress_prefixlength 0`
+      #   -> table 1001 has no default, so the tenant SYN that had left the access
+      #      stopped at the selector (https -> 000).
+      #
+      # An empty source scope removes exactly those `from <prefix>` rules and leaves the
+      # table/destination rules untouched.
+      laneSaysNoScope =
+        ((interfaces.${ifName}.backingRef or { }).lane or { }).policyRouting or null;
+      sourceScope =
+        if laneSaysNoScope == "none" then
+          {
+            staticPrefixes = [ ];
+            sourceFiles = [ ];
+          }
+        else
+          sourcePrefixes.forInterface interfaceName;
       forwardingMainScope = forwardingSourceScope.forSourceInterface interfaceName;
       scopedRuleSource = ruleSourceScope.forInterface interfaceName sourceScope;
       emptyScope = {
