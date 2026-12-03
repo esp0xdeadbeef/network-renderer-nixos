@@ -9,6 +9,7 @@
   interfaceNames,
   renderedInterfaceNames,
   policyTableForRenderedName,
+  interfaceKeyForRenderedName ? (_: null),
   upstreamLanesMatch,
   isSelector,
   isUpstreamSelector,
@@ -111,6 +112,9 @@ let
       policyTableForRenderedName
       sourceKindForRenderedName
       ;
+    # The rendered-name -> model-interface mapping, so a prefix can be scoped to the
+    # interface whose LANE names the access it belongs to.
+    inherit interfaceKeyForRenderedName;
   };
   forwardingSourceScope = import ./policy-routing/forwarding-source-scope.nix {
     inherit lib forwardingRulesResolved;

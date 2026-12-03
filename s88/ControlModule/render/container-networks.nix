@@ -175,6 +175,7 @@ let
       interfaces
       interfaceNames
       renderedInterfaceNames
+      interfaceKeyForRenderedName
       policyTableForRenderedName
       sourceKindForRenderedName
       upstreamLanesMatch

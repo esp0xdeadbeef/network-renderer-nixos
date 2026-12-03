@@ -3,6 +3,7 @@
   containerModel,
   policyTableForRenderedName,
   sourceKindForRenderedName,
+  interfaceKeyForRenderedName ? (_: null),
 }:
 
 let
@@ -86,30 +87,12 @@ let
   laneAccessFor =
     name:
     let
-      ifaces = builtins.attrNames (
-        if
-          builtins.isAttrs containerModel
-          && builtins.isAttrs (containerModel.effectiveRuntimeRealization or null)
-          && builtins.isAttrs (containerModel.effectiveRuntimeRealization.interfaces or null)
-        then
-          containerModel.effectiveRuntimeRealization.interfaces
-        else
-          { }
-      );
-      all = containerModel.effectiveRuntimeRealization.interfaces or { };
-      hits = builtins.filter
-        (ifName:
-          let i = all.${ifName};
-          in (i.runtimeIfName or i.renderedIfName or null) == name)
-        ifaces;
-      lane =
-        if hits == [ ] then
-          { }
-        else
-          let
-            ref = all.${builtins.head hits}.backingRef or null;
-          in
-          if builtins.isAttrs ref && builtins.isAttrs (ref.lane or null) then ref.lane else { };
+      all = if builtins.isAttrs (containerModel.interfaces or null) then containerModel.interfaces else { };
+      key = interfaceKeyForRenderedName name;
+      ifName = if builtins.isString key && builtins.hasAttr key all then key else name;
+      iface = all.${ifName} or { };
+      ref = iface.backingRef or null;
+      lane = if builtins.isAttrs ref && builtins.isAttrs (ref.lane or null) then ref.lane else { };
     in
     lane.access or null;
 
