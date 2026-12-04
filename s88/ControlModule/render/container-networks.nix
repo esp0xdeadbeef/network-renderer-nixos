@@ -380,11 +380,18 @@ let
         }
         // lib.optionalAttrs (gateway != null) {
           Gateway = gateway;
-          GatewayOnLink = builtins.isString (r.preferredSource or null) && r.preferredSource != "";
         }
-        // lib.optionalAttrs (gateway == null && !(builtins.isString r.dst && lib.hasInfix ":" r.dst)) {
-
-          Scope = "link";
+        # ON-LINK AND SCOPE ARE MODEL FACTS OR THEY ARE ABSENT.
+        #
+        # `GatewayOnLink` was inferred from "has a preferred source", and
+        # `Scope = "link"` was invented for every gateway-less IPv4 route (the
+        # family itself read out of the address text with `hasInfix ":"`). Both are
+        # properties of the modelled route, not of a string that looks like one:
+        # the renderer emits them only when the model states them (`onLink`,
+        # `facts.scope`) and omits the directive otherwise. Omitting means "this
+        # bundle does not say", which is honest; inventing is not.
+        // lib.optionalAttrs (builtins.isBool (r.onLink or (factsOf r).onLink or null)) {
+          GatewayOnLink = if builtins.isBool (r.onLink or null) then r.onLink else (factsOf r).onLink;
         }
         // lib.optionalAttrs (builtins.isInt (r.metric or null)) { Metric = r.metric; }
         // lib.optionalAttrs (builtins.isString (r.preferredSource or null) && r.preferredSource != "") {
