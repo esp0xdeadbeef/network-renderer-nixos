@@ -81,11 +81,11 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS access IPv4 policy routing" \
               p0Routes;
           # The table to assert is the one the MODEL publishes for this
           # surface, not the slot it held before the CPM aligned a tenant
-          # surface's allocation with its lane table.
+          # surface allocation with its lane table.
           #
           # `lane.policyRoutingFamilyTable` has named 1002 for this interface
           # since before d4296da, while the allocation was still the access
-          # router's own slot (1001). The renderer selects the lane's table
+          # router own slot (1001). The renderer selects the lane table
           # (1d5b52e), and the CPM now publishes the same number as the
           # allocation (d4296da), so measured on 100.64.0.16 (2026-12-04):
           #   alloc = 1002, laneTable = 1002,
