@@ -96,6 +96,31 @@ nix_eval_true_or_fail "FS-380 active-lab multi-uplink WAN attachment" \
             if downstreamInternetDefaultRoute == null
             then null
             else downstreamInternetDefaultRoute.Table;
+          # THE PREDICATE IS THE TABLE, NOT THE UNIT A SYSTEMD FILE PUTS THE RULE
+          # IN.
+          #
+          # A `RoutingPolicyRule` with `IncomingInterface=p0` may be rendered in
+          # the p0 unit (the interface it references) or in the unit of the
+          # interface that owns the table. The renderer emits it on the interface
+          # it references; this case read only `10-p1`, so a correct rule on
+          # `10-p0` was invisible:
+          #
+          #   measured 2026-12-04 on 100.64.0.16 (CPM 794f7ed, renderer 2dc60d74):
+          #     10-p0: { From = "10.1.124.0/24"; IncomingInterface = "p0";
+          #              Table = 1002; Priority = 1001 }
+          #     10-p1: { From = null; IncomingInterface = "p0"; Table = 1002; }
+          #     10-p1: 0.0.0.0/0 via 10.1.255.3 Table = 1002
+          #   the ingress rule selects exactly the table that holds the default;
+          #   only the unit differed.
+          #
+          # The scan is over every unit of the downstream selector. Nothing is
+          # relaxed: the rule must still be ipv4, ingress p0, carry the tenant
+          # scope, and select the table that holds the internet default.
+          downstreamSelectorAllRules = lib.concatLists (
+            map (name: (downstreamSelectorNetworks.${name} or { }).routingPolicyRules or [ ]) (
+              builtins.attrNames downstreamSelectorNetworks
+            )
+          );
           downstreamClientIngressRules = lib.filter
             (
               rule:
@@ -103,7 +128,7 @@ nix_eval_true_or_fail "FS-380 active-lab multi-uplink WAN attachment" \
                 && (rule.IncomingInterface or null) == "p0"
                 && (rule.From or null) == "10.1.124.0/24"
             )
-            downstreamP1Rules;
+            downstreamSelectorAllRules;
           downstreamClientIngressUsesInternetTable =
             builtins.any (rule: (rule.Table or null) == downstreamInternetTable) downstreamClientIngressRules;
           downstreamClientIngressUsesWrongTable =
