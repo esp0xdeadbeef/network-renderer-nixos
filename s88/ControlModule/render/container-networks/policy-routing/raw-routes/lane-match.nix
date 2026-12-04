@@ -3,12 +3,13 @@
   interfaces,
   interfaceNames,
   renderedInterfaceNames,
+  interfaceKeyForRenderedName,
 }:
 let
   interfaceLane =
     interfaceName:
     let
-      key = lib.findFirst (name: renderedInterfaceNames.${name} == interfaceName) null interfaceNames;
+      key = interfaceKeyForRenderedName interfaceName;
     in
     if key == null then { } else (interfaces.${key}.backingRef or { }).lane or { };
 

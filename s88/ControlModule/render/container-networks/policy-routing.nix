@@ -9,7 +9,7 @@
   interfaceNames,
   renderedInterfaceNames,
   policyTableForRenderedName,
-  interfaceKeyForRenderedName ? (_: null),
+  interfaceKeyForRenderedName,
   upstreamLanesMatch,
   isSelector,
   isUpstreamSelector,
@@ -49,6 +49,7 @@ let
       interfaces
       interfaceNames
       renderedInterfaceNames
+      interfaceKeyForRenderedName
       ;
     inherit (peers) addressForFamily ipv4PeerFor31 ipv6PeerFor127;
     policyRoutingSources = containerModel.policyRoutingSources or { };
@@ -70,6 +71,7 @@ let
       lib
       interfaces
       renderedInterfaceNames
+      interfaceKeyForRenderedName
       isUpstreamSelector
       isUpstreamSelectorCoreInterface
       ;
@@ -133,6 +135,7 @@ let
       interfaces
       interfaceNames
       renderedInterfaceNames
+      interfaceKeyForRenderedName
       ;
     inherit
       isSelector

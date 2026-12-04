@@ -74,16 +74,28 @@ let
       accesses == [ ] || (tableId != null && builtins.elem tableId accesses);
 in
 {
+  # THE NEXT HOP IS A MODEL FACT OR THERE IS NO ROUTE.
+  #
+  # This built the gateway from the interface's own /31 address
+  # (`ipv4PeerFor31`), i.e. the renderer computed a p2p peer the model never
+  # published and installed a route to it. AGENTS.md: a renderer maps named facts;
+  # when the fact is absent it emits nothing, not a plausible substitute. A source
+  # record that names its exit states `via4`/`via6` (or `gateway`); without one
+  # this returns no route at all.
   routeFor =
     ifName: source:
     let
       iface = interfaces.${ifName};
       family = familyOf source;
       gateway =
-        if family == 6 then
-          peers.ipv6PeerFor127 (peers.addressForFamily 6 iface)
+        if builtins.isString (source.via6 or null) && source.via6 != "" then
+          source.via6
+        else if builtins.isString (source.via4 or null) && source.via4 != "" then
+          source.via4
+        else if builtins.isString (source.gateway or null) && source.gateway != "" then
+          source.gateway
         else
-          peers.ipv4PeerFor31 (peers.addressForFamily 4 iface);
+          null;
       sourceAddress = stripPrefixLength (source.prefix or "");
     in
     if gateway == null || !(isHostPrefix source) || isContainerLocalFabricAddress sourceAddress then

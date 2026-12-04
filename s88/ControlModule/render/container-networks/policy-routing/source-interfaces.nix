@@ -8,6 +8,7 @@
   ipv6PeerFor127,
   policyRoutingSources ? { },
   forwardingRules ? [ ],
+  interfaceKeyForRenderedName,
 }:
 
 let
@@ -27,7 +28,7 @@ let
   interfaceRoutesTowardTarget =
     targetName: sourceName:
     let
-      targetIfKey = lib.findFirst (name: renderedNameFor name == targetName) null interfaceNames;
+      targetIfKey = interfaceKeyForRenderedName targetName;
       targetIface = if targetIfKey == null then { } else interfaces.${targetIfKey} or { };
       sourceIface = interfaces.${sourceName} or { };
       routes = sourceIface.routes or [ ];
@@ -64,7 +65,7 @@ let
   routeReachesTarget =
     targetName: route:
     let
-      targetIfKey = lib.findFirst (name: renderedNameFor name == targetName) null interfaceNames;
+      targetIfKey = interfaceKeyForRenderedName targetName;
       targetIface = if targetIfKey == null then { } else interfaces.${targetIfKey} or { };
       gateway =
         if builtins.isString (route.via4 or null) then

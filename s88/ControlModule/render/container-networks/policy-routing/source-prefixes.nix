@@ -31,6 +31,11 @@ let
   # Both are named in the model: `prefix` for an address it knows, `sourceFile`
   # for one that does not exist until the provider writes it. The renderer maps
   # whichever field the model states and rejects an entry that states neither.
+  emptyScope = {
+    staticPrefixes = [ ];
+    sourceFiles = [ ];
+  };
+
   entryFor =
     renderedInterfaceName: entry:
     if !builtins.isAttrs entry then
@@ -51,16 +56,22 @@ let
       throw "FS-380-HDS-020-SDS-010-SMS-050: policyRoutingSourcePrefixes.${renderedInterfaceName} entry states neither a prefix nor a sourceFile (got ${builtins.toJSON entry})";
 in
 {
+  # NOTHING IS A VALID ANSWER; A GUESS IS NOT.
+  #
+  # When the model names no source prefixes for an interface, the renderer emits
+  # no source-scoped rule for it. It does not fall back to another interface's
+  # scope, to every tenant prefix, or to a branch on the interface's kind -- those
+  # were all the renderer answering a question only the model may answer.
   forInterface =
     renderedInterfaceName:
     if modelled == null then
-      throw "FS-380-HDS-020-SDS-010-SMS-050: the model publishes no 'policyRoutingSourcePrefixes' for this target; the renderer must not decide which source prefixes an interface selects"
+      emptyScope
     else
       let
         entries = modelled.${renderedInterfaceName} or null;
       in
       if !(builtins.isList entries) then
-        throw "FS-380-HDS-020-SDS-010-SMS-050: the model publishes no 'policyRoutingSourcePrefixes.${renderedInterfaceName}'; the renderer must not fall back to another interface's scope"
+        emptyScope
       else
         let
           mapped = map (entry: entryFor renderedInterfaceName entry) entries;

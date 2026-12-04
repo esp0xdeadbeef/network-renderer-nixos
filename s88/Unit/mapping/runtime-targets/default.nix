@@ -35,11 +35,17 @@ let
       # not carry it the mapping fails closed, because the alternative is the
       # renderer deciding an interface's source scope -- which is what the old
       # `scopeForAccess`/`allTenantsScope` chain in source-prefixes.nix did.
+      # THE RENDERER EMITS NOTHING FOR A FACT THE MODEL DOES NOT PUBLISH.
+      #
+      # This carried the field through and threw when it was absent. Absence is a
+      # legitimate state (an older producer, or a target with no source-scoped
+      # ingress): the mapping passes an empty set and the consumer emits no
+      # source-scoped rule. It never substitutes another interface's scope.
       modelPolicyRoutingSourcePrefixes =
         if builtins.isAttrs (runtimeTarget.policyRoutingSourcePrefixes or null) then
           runtimeTarget.policyRoutingSourcePrefixes
         else
-          throw "FS-380-HDS-020-SDS-010-SMS-050: the model supplies no 'policyRoutingSourcePrefixes' for runtime target '${unitName}'; the renderer must not decide which source prefixes an interface selects";
+          { };
       _modelPublishesFacts = [
         modelPolicyRoutingSources
         modelNetworkBehavior

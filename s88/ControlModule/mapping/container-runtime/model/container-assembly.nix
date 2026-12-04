@@ -143,7 +143,11 @@ in
       # The prefixes an ingress selects are a model fact too
       # (network-control-plane-model 3d7b742 publishes them beside
       # `policyRoutingSources`). Carried through unchanged; the renderer maps them.
-      policyRoutingSourcePrefixes = modelFactFor "policyRoutingSourcePrefixes";
+      policyRoutingSourcePrefixes =
+        if runtimeTarget ? policyRoutingSourcePrefixes && runtimeTarget.policyRoutingSourcePrefixes != null then
+          runtimeTarget.policyRoutingSourcePrefixes
+        else
+          { };
       interfaceNames = lookup.sortedAttrNames renderedInterfaces;
       primaryHostBridgeInterfaceNames = lib.filter
         (

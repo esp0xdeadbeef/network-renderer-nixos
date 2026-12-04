@@ -2,6 +2,7 @@
   lib,
   interfaces,
   renderedInterfaceNames,
+  interfaceKeyForRenderedName,
   isUpstreamSelector,
   isUpstreamSelectorCoreInterface,
   addressForFamily,
@@ -14,12 +15,6 @@
 let
 
   tenantKeyForInterface = name: null;
-
-  interfaceKeyForRenderedName =
-    renderedName:
-    lib.findFirst (name: renderedInterfaceNames.${name} == renderedName) null (
-      builtins.attrNames interfaces
-    );
 
   accessUnitForInterface =
     renderedName:

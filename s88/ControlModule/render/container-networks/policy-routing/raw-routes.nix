@@ -3,6 +3,7 @@
   interfaces,
   interfaceNames,
   renderedInterfaceNames,
+  interfaceKeyForRenderedName,
   isSelector,
   isUpstreamSelector,
   isPolicy,
@@ -40,6 +41,7 @@ let
       interfaces
       interfaceNames
       renderedInterfaceNames
+      interfaceKeyForRenderedName
       ;
   };
   inherit (laneMatch) routeMatchesInterfaceLane;
