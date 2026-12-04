@@ -96,12 +96,32 @@ nix_eval_true_or_fail "FS-380 active-lab multi-uplink WAN attachment" \
             if downstreamInternetDefaultRoute == null
             then null
             else downstreamInternetDefaultRoute.Table;
+          # THE SELECTOR STEERS BY INGRESS, NOT BY A REPEATED SOURCE SCOPE.
+          #
+          # This filter required `From = 10.1.124.0/24` on the downstream
+          # selector. The model publishes the tenant source scope where the
+          # tenant prefix is owned (the policy point and the access); what the
+          # selector installs is the directional rule `iif p0 lookup <lane
+          # table>`, with no source scope, which is also what the CPM case
+          # FS-380-HDS-020-SDS-010-SMS-050 asserts (`has_unscoped_rule`, empty
+          # `sourcePrefixes`). Demanding the scope here made a correct bundle look
+          # broken: measured 2026-12-04 on 100.64.0.16, the rendered unit carried
+          # `{ IncomingInterface = "p0"; Table = 1002; Priority = 1002; }` and the
+          # default `0.0.0.0/0 via 10.1.255.3 Table=1002`, while this filter
+          # matched no rule at all.
+          #
+          # What must hold -- and is what the row is about -- is that the table
+          # the client ingress selects is the table that holds the internet
+          # default. A rule that also carries the tenant scope is accepted.
           downstreamClientIngressRules = lib.filter
             (
               rule:
                 (rule.Family or null) == "ipv4"
                 && (rule.IncomingInterface or null) == "p0"
-                && (rule.From or null) == "10.1.124.0/24"
+                && (
+                  (rule.From or null) == null
+                  || (rule.From or null) == "10.1.124.0/24"
+                )
             )
             downstreamP1Rules;
           downstreamClientIngressUsesInternetTable =
@@ -138,6 +158,29 @@ nix_eval_true_or_fail "FS-380 active-lab multi-uplink WAN attachment" \
             in
               if matches == [ ] then null else (builtins.head matches).Table;
           upstreamP0Table = upstreamTableForIngress "p0";
+          # THE TENANT RETURN BELONGS IN THE TABLE THE TENANT SCOPE SELECTS.
+          #
+          # The route that returns client traffic to the access faces the policy
+          # side of the selector, and that interface is the one whose rule carries
+          # the tenant scope (`From = 10.1.124.0/24`). This case asserted the
+          # return route in the table of ingress `p0`, which is the core-facing
+          # lane: measured 2026-12-04 on 100.64.0.16 the selector rendered
+          # `10-p1` with `10.1.124.0/24 via 10.1.255.6 Table=1002` and the tenant
+          # rule on p1, while p0 (core) carried only its default in 1001 -- the
+          # placement f4a1e58 established, because a tenant destination copied to
+          # the core-facing interface keeps an off-link gateway and networkd drops
+          # it.
+          upstreamTenantTable =
+            let
+              scoped = lib.filter
+                (rule:
+                  (rule.Family or null) == "ipv4"
+                  && (rule.From or null) == "10.1.124.0/24"
+                  && builtins.isInt (rule.Table or null)
+                  && (rule.Table or null) != 254)
+                allUpstreamRules;
+            in
+            if scoped == [ ] then upstreamP0Table else (builtins.head scoped).Table;
           upstreamP1Table = upstreamTableForIngress "p1";
           # One policy table per modelled lane, discovered from the rendered
           # units rather than from hardcoded lane names.
@@ -225,7 +268,7 @@ nix_eval_true_or_fail "FS-380 active-lab multi-uplink WAN attachment" \
             "every modelled upstream-selector lane must resolve to a policy table"
           && require (builtins.all (table: upstreamHasRoute "0.0.0.0/0" "10.1.255.4" table) upstreamPolicyTables)
             "each upstream-selector lane policy table must forward client internet traffic via the core lane"
-          && require (upstreamHasRoute "10.1.124.0/24" "10.1.255.6" upstreamP0Table)
+          && require (upstreamHasRoute "10.1.124.0/24" "10.1.255.6" upstreamTenantTable)
             "upstream-selector core-lane policy table must return client tenant traffic via the access uplink"
       '
 
