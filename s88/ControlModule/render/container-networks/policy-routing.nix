@@ -105,16 +105,15 @@ let
     inherit renderedInterfaceNames;
     policyRoutingSources = containerModel.policyRoutingSources or { };
   };
+  # THE MODEL NAMES THE PREFIXES; THIS IS THE MAPPING, NOTHING ELSE.
+  #
+  # The import used to receive `policyTableForRenderedName`, `sourceKindForRenderedName`
+  # and the rendered-name -> model-interface lookup so the file could decide a scope
+  # from the interface's lane, its table, or its `sourceKind` -- i.e. so the renderer
+  # could answer "what kind of router is this interface on?". It receives the
+  # container model and reads `policyRoutingSourcePrefixes` from it.
   sourcePrefixes = import ./policy-routing/source-prefixes.nix {
-    inherit
-      lib
-      containerModel
-      policyTableForRenderedName
-      sourceKindForRenderedName
-      ;
-    # The rendered-name -> model-interface mapping, so a prefix can be scoped to the
-    # interface whose LANE names the access it belongs to.
-    inherit interfaceKeyForRenderedName;
+    inherit lib containerModel;
   };
   forwardingSourceScope = import ./policy-routing/forwarding-source-scope.nix {
     inherit lib forwardingRulesResolved;

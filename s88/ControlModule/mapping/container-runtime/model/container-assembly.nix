@@ -140,6 +140,10 @@ in
           throw "FS-310-HDS-020-SDS-010-SMS-060: the model supplies no '${field}' for runtime target '${unitName}'. The renderer may not author it: which interfaces feed a policy table, and which class flags a unit carries, are model facts. The control-plane model must publish '${field}' on the runtime target under FS-310-HDS-020-SDS-010-SMS-060.";
       policyRoutingSources = modelFactFor "policyRoutingSources";
       networkBehavior = modelFactFor "networkBehavior";
+      # The prefixes an ingress selects are a model fact too
+      # (network-control-plane-model 3d7b742 publishes them beside
+      # `policyRoutingSources`). Carried through unchanged; the renderer maps them.
+      policyRoutingSourcePrefixes = modelFactFor "policyRoutingSourcePrefixes";
       interfaceNames = lookup.sortedAttrNames renderedInterfaces;
       primaryHostBridgeInterfaceNames = lib.filter
         (
@@ -250,6 +254,7 @@ in
       services = runtimeTarget.services or { };
       inherit policyRoutingSources;
       inherit networkBehavior;
+      inherit policyRoutingSourcePrefixes;
       loopback = runtimeTarget.loopback or { };
       veths = interfaces.vethsForInterfaces renderedInterfaces;
     };
