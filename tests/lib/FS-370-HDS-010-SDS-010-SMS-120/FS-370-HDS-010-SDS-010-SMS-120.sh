@@ -637,7 +637,7 @@ nix_eval_true_or_fail "FS-370-HDS-010-SDS-010-SMS-120 P5: validator rejects seed
         flake = builtins.getFlake ("path:" + builtins.getEnv "REPO_ROOT");
         lib = flake.inputs.nixpkgs.lib;
         util = import (builtins.getEnv "REPO_ROOT" + "/s88/ControlModule/render/container-networks/util.nix") { inherit lib; };
-        validator = import (builtins.getEnv "REPO_ROOT" + "/s88/ControlModule/render/container-networks/policy-routing/fs370-validation.nix") {
+        validator = import (builtins.getEnv "REPO_ROOT" + "/tests/ControlModule/render/container-networks/policy-routing/fs370-validation.nix") {
           inherit lib util;
         };
         comment = "selector-handoff-reverse--s-router-access-client--selector-to-policy-to-access-to-selector--fabric";
@@ -735,7 +735,6 @@ echo "--- Predicate 6: Source code completeness ---"
 
 # Verify the key implementation files exist
 declare -A required_files=(
-  ["policy-routing/fs370-validation.nix"]="FS-370 CMC materialization validator"
   ["policy-routing/rules.nix"]="ip rule generation"
   ["policy-routing/raw-routes.nix"]="route candidate assembly"
   ["policy-routing/return-routes.nix"]="tenant return destinations"
@@ -744,7 +743,21 @@ declare -A required_files=(
   ["policy-routing/raw-routes/lane-match.nix"]="lane-interface matching"
 )
 
+# THE VALIDATOR IS A TEST NOW, NOT A PRODUCTION MODULE.
+#
+# `fs370-validation.nix` re-derived lanes and prefixes and read the address family
+# out of the address text; a renderer may not decide model meaning (AGENTS.md), so
+# the module moved out of `s88/` and the production render no longer validates
+# itself. The predicates are unchanged and still assert rendered output from here.
+validator_path="${repo_root}/tests/ControlModule/render/container-networks/policy-routing/fs370-validation.nix"
 all_files_present=true
+if [[ -f "${validator_path}" ]]; then
+  echo "  OK: test-side fs370 materialization validator"
+else
+  echo "FAIL: test-side fs370 materialization validator missing at ${validator_path}"
+  all_files_present=false
+fi
+
 for f in "${!required_files[@]}"; do
   file_path="${repo_root}/s88/ControlModule/render/container-networks/${f}"
   if [[ -f "${file_path}" ]]; then

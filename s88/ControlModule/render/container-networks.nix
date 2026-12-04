@@ -199,23 +199,19 @@ let
     inherit runtimeInterfaceToContainerName;
   };
 
-  fs370Validation = import ./container-networks/policy-routing/fs370-validation.nix {
-    inherit lib util;
-  };
-
-  fs370MaterializationValidation = fs370Validation.validateContainer {
-    inherit
-      containerModel
-      interfaces
-      renderedInterfaceNames
-      forwardingIntent
-      firewallRuleset
-      ;
-    nodeName = containerModel.unitName or containerModel.containerName or "unknown";
-    policyRoutingByInterface = policyRouting.policyRoutingByInterface;
-    isExpectedPolicyInterface = classes.isDownstreamSelectorPolicyInterface;
-    isExpectedAccessInterface = classes.isDownstreamSelectorAccessInterface;
-  };
+  # THE RENDERER DOES NOT RE-VALIDATE THE MODEL'S SEMANTICS.
+  #
+  # `fs370-validation.nix` re-derived lanes, prefixes and expected rules from the
+  # container model and threw when the rendered units disagreed. That is a second
+  # authority inside the renderer: it decided what the model meant, and to do it
+  # it looked facts up by name (`interfaceKeysFor` matched a unit called `10-ens5`
+  # to the interface `ens5`; `prefixFamily` read a colon out of the address text).
+  # AGENTS.md: a renderer maps named facts and never decides them; a fact that is
+  # missing is fixed upstream.
+  #
+  # The predicates are kept, unchanged, as a test of the rendered output
+  # (`tests/ControlModule/render/container-networks/policy-routing/fs370-validation.nix`).
+  # Production renders the bundle.
 
   loopback = import ./container-networks/loopback.nix {
     inherit lib containerModel;
@@ -901,4 +897,4 @@ let
     dynamicPolicySourceRules = policyRouting.policyRoutingByInterface.dynamicSourceRules or [ ];
   };
 in
-builtins.seq fs370MaterializationValidation output
+output
