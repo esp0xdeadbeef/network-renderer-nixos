@@ -101,10 +101,7 @@ nix_eval_true_or_fail "FS-380 active-lab multi-uplink WAN attachment" \
               rule:
                 (rule.Family or null) == "ipv4"
                 && (rule.IncomingInterface or null) == "p0"
-                && (
-                  (rule.From or null) == null
-                  || (rule.From or null) == "10.1.124.0/24"
-                )
+                && (rule.From or null) == "10.1.124.0/24"
             )
             downstreamP1Rules;
           downstreamClientIngressUsesInternetTable =
@@ -141,17 +138,6 @@ nix_eval_true_or_fail "FS-380 active-lab multi-uplink WAN attachment" \
             in
               if matches == [ ] then null else (builtins.head matches).Table;
           upstreamP0Table = upstreamTableForIngress "p0";
-          upstreamTenantTable =
-            let
-              scoped = lib.filter
-                (rule:
-                  (rule.Family or null) == "ipv4"
-                  && (rule.From or null) == "10.1.124.0/24"
-                  && builtins.isInt (rule.Table or null)
-                  && (rule.Table or null) != 254)
-                allUpstreamRules;
-            in
-            if scoped == [ ] then upstreamP0Table else (builtins.head scoped).Table;
           upstreamP1Table = upstreamTableForIngress "p1";
           # One policy table per modelled lane, discovered from the rendered
           # units rather than from hardcoded lane names.
@@ -239,7 +225,7 @@ nix_eval_true_or_fail "FS-380 active-lab multi-uplink WAN attachment" \
             "every modelled upstream-selector lane must resolve to a policy table"
           && require (builtins.all (table: upstreamHasRoute "0.0.0.0/0" "10.1.255.4" table) upstreamPolicyTables)
             "each upstream-selector lane policy table must forward client internet traffic via the core lane"
-          && require (upstreamHasRoute "10.1.124.0/24" "10.1.255.6" upstreamTenantTable)
+          && require (upstreamHasRoute "10.1.124.0/24" "10.1.255.6" upstreamP0Table)
             "upstream-selector core-lane policy table must return client tenant traffic via the access uplink"
       '
 
