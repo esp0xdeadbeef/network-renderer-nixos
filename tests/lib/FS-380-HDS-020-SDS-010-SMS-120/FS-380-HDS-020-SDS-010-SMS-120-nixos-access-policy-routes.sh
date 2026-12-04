@@ -167,9 +167,9 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS access IPv4 policy routing" \
           && require hasPolicyDefault
             "access-vlan2 p0 must keep the explicit IPv4 default in policy table 1002"
           && require hasLan2ReturnRouteInReturnTable
-            "access-vlan2 must route transit-ingress replies to 10.38.120.0/24 through lan2 in table 1001"
+            "access-vlan2 must route transit-ingress replies to 10.38.120.0/24 through lan2 in table ${toString lan2TableId}: lan2 route tables are ${builtins.concatStringsSep "," (map (r: toString (r.Table or "-")) (builtins.filter (r: (r.Destination or "") == "10.38.120.0/24") lan2Routes))}"
           && require hasTransitIngressReturnRule
-            "access-vlan2 must select table 1001 for transit-ingress replies to 10.38.120.0/24"
+            "access-vlan2 must select table ${toString lan2TableId} for transit-ingress replies to 10.38.120.0/24: rule tables are ${builtins.concatStringsSep "," (map (r: toString (r.Table or "-")) (builtins.filter (r: (r.To or "") == "10.38.120.0/24") (p0Rules ++ lan2Rules)))}"
           && require hasLan2ReturnRouteInPolicyTable
             "access-vlan2 must route DNS local-origin replies to 10.38.120.0/24 through lan2 in table 1002"
           && require hasLocalDnsOriginRule
