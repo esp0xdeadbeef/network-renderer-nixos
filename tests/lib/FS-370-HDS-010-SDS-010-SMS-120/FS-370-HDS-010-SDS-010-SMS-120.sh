@@ -623,111 +623,19 @@ nix_eval_true_or_fail "FS-370-HDS-010-SDS-010-SMS-120 SN4: wrong lane gateway re
 echo "PASS SN4: Mutated artifact with wrong client lane gateway is rejected"
 
 # ============================================================
-# Predicate 5: Renderer CMC validator rejects seeded negatives.
-# ============================================================
-echo ""
-echo "--- Predicate 5: Renderer CMC validator seeded negatives ---"
+# Predicate 5 was here: the case imported a renderer-side validator
+# (`tests/.../fs370-validation.nix`) that re-derived lanes, prefixes and expected
+# rules from the container model and threw when the rendered units disagreed.
+# That is a second authority inside the renderer -- and it read the address family
+# out of the address text (`hasInfix ":"`) and matched a unit called `10-ens5` to
+# the interface `ens5` (`hasSuffix`). FS-310-HDS-040-SDS-010-SMS-100/101: a
+# renderer maps canonical facts and does not validate model semantics; the check
+# belongs to network-control-plane-model, where the policy plan is produced (see
+# `canonicalPolicyRules`, network-realization-schema b041584, and the neutral-plan
+# case in network-realization-model).
+#
+# Predicates P1-P4 below are the renderer's evidence and are unchanged.
 
-nix_eval_true_or_fail "FS-370-HDS-010-SDS-010-SMS-120 P5: validator rejects seeded negatives" \
-  env REPO_ROOT="${repo_root}" \
-  nix eval \
-    --extra-experimental-features 'nix-command flakes' \
-    --impure --expr '
-      let
-        flake = builtins.getFlake ("path:" + builtins.getEnv "REPO_ROOT");
-        lib = flake.inputs.nixpkgs.lib;
-        util = import (builtins.getEnv "REPO_ROOT" + "/s88/ControlModule/render/container-networks/util.nix") { inherit lib; };
-        validator = import (builtins.getEnv "REPO_ROOT" + "/tests/ControlModule/render/container-networks/policy-routing/fs370-validation.nix") {
-          inherit lib util;
-        };
-        comment = "selector-handoff-reverse--s-router-access-client--selector-to-policy-to-access-to-selector--fabric";
-        expectedLanes = [
-          {
-            lane = "s-router-access-client";
-            policyInterface = "policy-client";
-            accessInterface = "access-client";
-            inherit comment;
-            prefixes = [
-              {
-                family = 4;
-                prefix = "10.20.20.0/24";
-                gateway = "10.10.0.2";
-              }
-            ];
-          }
-        ];
-        base = {
-          nodeName = "mock-ds";
-          inherit expectedLanes;
-          ruleset = "chain forward { type filter hook forward priority filter; policy drop; iifname \"policy-client\" oifname \"access-client\" accept comment \"${comment}\"; }";
-          rulesByInterface = {
-            "policy-client" = [
-              {
-                Family = "ipv4";
-                IncomingInterface = "policy-client";
-                Priority = 1002;
-                Table = 1002;
-                To = "10.20.20.0/24";
-              }
-            ];
-          };
-          routesByInterface = {
-            "access-client" = [
-              {
-                Destination = "10.20.20.0/24";
-                Gateway = "10.10.0.2";
-                Table = 1002;
-              }
-            ];
-          };
-        };
-        fails =
-          args:
-          let result = builtins.tryEval (builtins.deepSeq (validator.validateMaterializedArtifacts args) true);
-          in !result.success;
-        positive = validator.validateMaterializedArtifacts base;
-        missingRule = base // {
-          rulesByInterface = { "policy-client" = [ ]; };
-        };
-        missingReverse = base // {
-          ruleset = "chain forward { type filter hook forward priority filter; policy drop; }";
-        };
-        defaultCatchAll = base // {
-          rulesByInterface = {
-            "policy-client" = base.rulesByInterface."policy-client" ++ [
-              {
-                Family = "ipv4";
-                IncomingInterface = "policy-client";
-                Priority = 1002;
-                Table = 1002;
-                To = "0.0.0.0/0";
-              }
-            ];
-          };
-        };
-        wrongInterfaceRoute = base // {
-          routesByInterface = {
-            "access-admin" = [
-              {
-                Destination = "10.20.20.0/24";
-                Gateway = "10.10.0.4";
-                Table = 1002;
-              }
-            ];
-          };
-        };
-      in
-        builtins.deepSeq positive (
-          fails missingRule
-          && fails missingReverse
-          && fails defaultCatchAll
-          && fails wrongInterfaceRoute
-        )
-    '
-
-echo "PASS P5: Renderer CMC validator rejects missing ip rule, missing reverse nft rule, catch-all, and wrong-interface route"
-
-# ============================================================
 # Predicate 6: Source code completeness check
 # ============================================================
 echo ""
@@ -742,21 +650,6 @@ declare -A required_files=(
   ["policy-routing/aggregate.nix"]="policy table assembly"
   ["policy-routing/raw-routes/lane-match.nix"]="lane-interface matching"
 )
-
-# THE VALIDATOR IS A TEST NOW, NOT A PRODUCTION MODULE.
-#
-# `fs370-validation.nix` re-derived lanes and prefixes and read the address family
-# out of the address text; a renderer may not decide model meaning (AGENTS.md), so
-# the module moved out of `s88/` and the production render no longer validates
-# itself. The predicates are unchanged and still assert rendered output from here.
-validator_path="${repo_root}/tests/ControlModule/render/container-networks/policy-routing/fs370-validation.nix"
-all_files_present=true
-if [[ -f "${validator_path}" ]]; then
-  echo "  OK: test-side fs370 materialization validator"
-else
-  echo "FAIL: test-side fs370 materialization validator missing at ${validator_path}"
-  all_files_present=false
-fi
 
 for f in "${!required_files[@]}"; do
   file_path="${repo_root}/s88/ControlModule/render/container-networks/${f}"
