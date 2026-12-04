@@ -63,12 +63,10 @@ let
       peers
       ;
   };
-  siteDestinations = import ./policy-routing/site-destinations.nix {
-    inherit lib util containerModel;
-  };
   returnRoutes = import ./policy-routing/return-routes.nix {
     inherit
       lib
+      containerModel
       interfaces
       renderedInterfaceNames
       interfaceKeyForRenderedName
@@ -76,7 +74,6 @@ let
       isUpstreamSelectorCoreInterface
       ;
     inherit (peers) addressForFamily ipv4PeerFor31 ipv6PeerFor127;
-    inherit (siteDestinations) returnDestinationsForAccessUnit returnDestinationsForTenant;
   };
   routeHelpers = import ./policy-routing/route-helpers.nix {
     inherit

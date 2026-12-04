@@ -1,5 +1,6 @@
 {
   lib,
+  containerModel,
   interfaces,
   renderedInterfaceNames,
   interfaceKeyForRenderedName,
@@ -8,13 +9,44 @@
   addressForFamily,
   ipv4PeerFor31,
   ipv6PeerFor127,
-  returnDestinationsForAccessUnit,
-  returnDestinationsForTenant,
 }:
 
 let
 
-  tenantKeyForInterface = name: null;
+  # THE RETURN DESTINATIONS ARE THE MODEL'S, READ BY MODEL KEY.
+  #
+  # They used to come from `policy-routing/site-destinations.nix`, which mixed a
+  # model read (tenant prefixes whose `owner` is this access) with a name search
+  # (`stringContains "-access-<tenant>"` over runtime-target ids). 9aac961b
+  # deleted that file because of the name search, and left this import dangling;
+  # the dangling import is what broke the render. The model read is kept here and
+  # the name search is not: a destination is a record whose `owner` is the access,
+  # or a `dns.allowFrom` prefix of the target whose model key is the access.
+  siteAttrs =
+    if builtins.isAttrs (containerModel.site or null) then containerModel.site else { };
+
+  tenantPrefixOwners = if builtins.isAttrs (siteAttrs.tenantPrefixOwners or null) then siteAttrs.tenantPrefixOwners else { };
+
+  runtimeTargets =
+    if builtins.isAttrs (siteAttrs.runtimeTargets or null) then siteAttrs.runtimeTargets else { };
+
+  tenantPrefixesForAccessUnit =
+    accessUnit:
+    lib.concatMap (
+      owner:
+      if (owner.owner or null) == accessUnit && builtins.isString (owner.dst or null) then [ owner.dst ] else [ ]
+    ) (builtins.attrValues tenantPrefixOwners);
+
+  dnsAllowFromForAccessUnit =
+    accessUnit:
+    let
+      target = runtimeTargets.${accessUnit} or null;
+      dns = if builtins.isAttrs (target.services.dns or null) then target.services.dns else { };
+    in
+    if builtins.isList (dns.allowFrom or null) then lib.filter builtins.isString dns.allowFrom else [ ];
+
+  returnDestinationsForAccessUnit =
+    accessUnit: lib.unique (tenantPrefixesForAccessUnit accessUnit ++ dnsAllowFromForAccessUnit accessUnit);
 
   accessUnitForInterface =
     renderedName:
@@ -32,10 +64,8 @@ let
     let
       accessUnit = accessUnitForInterface renderedName;
       ownerDestinations = if accessUnit == null then [ ] else returnDestinationsForAccessUnit accessUnit;
-      tenantKey = tenantKeyForInterface renderedName;
-      tenantDestinations = if tenantKey == null then [ ] else returnDestinationsForTenant tenantKey;
     in
-    lib.unique (ownerDestinations ++ tenantDestinations);
+    lib.unique ownerDestinations;
 
   routesForDestinationsViaInterface =
     destinations: sourceIfName:
