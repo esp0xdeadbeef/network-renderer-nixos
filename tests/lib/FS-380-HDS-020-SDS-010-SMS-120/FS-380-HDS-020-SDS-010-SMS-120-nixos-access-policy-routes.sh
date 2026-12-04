@@ -158,6 +158,14 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS access IPv4 policy routing" \
                   && (rule.Table or null) == lan2TableId
               )
               (p0Rules ++ lan2Rules);
+          lan2ReturnRouteTables =
+            map (r: r.Table or 0) (
+              builtins.filter (r: (r.Destination or null) == "10.38.120.0/24") lan2Routes
+            );
+          returnRuleTables =
+            map (r: r.Table or 0) (
+              builtins.filter (r: (r.To or null) == "10.38.120.0/24") (p0Rules ++ lan2Rules)
+            );
           require = cond: msg: if cond then true else throw msg;
         in
           require ((metadata.traceId or "") == "FS-380-HDS-020-SDS-010-SMS-120")
@@ -167,9 +175,9 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS access IPv4 policy routing" \
           && require hasPolicyDefault
             "access-vlan2 p0 must keep the explicit IPv4 default in policy table 1002"
           && require hasLan2ReturnRouteInReturnTable
-            "access-vlan2 must route transit-ingress replies to 10.38.120.0/24 through lan2 in table ${toString lan2TableId}: lan2 route tables are ${builtins.concatStringsSep "," (map (r: toString (r.Table or "-")) (builtins.filter (r: (r.Destination or "") == "10.38.120.0/24") lan2Routes))}"
+            "access-vlan2 must route transit-ingress replies to 10.38.120.0/24 through lan2 in table ${toString lan2TableId}; lan2 route tables for that prefix are ${builtins.concatStringsSep "," (map toString lan2ReturnRouteTables)}"
           && require hasTransitIngressReturnRule
-            "access-vlan2 must select table ${toString lan2TableId} for transit-ingress replies to 10.38.120.0/24: rule tables are ${builtins.concatStringsSep "," (map (r: toString (r.Table or "-")) (builtins.filter (r: (r.To or "") == "10.38.120.0/24") (p0Rules ++ lan2Rules)))}"
+            "access-vlan2 must select table ${toString lan2TableId} for transit-ingress replies to 10.38.120.0/24; rule tables for that prefix are ${builtins.concatStringsSep "," (map toString returnRuleTables)}"
           && require hasLan2ReturnRouteInPolicyTable
             "access-vlan2 must route DNS local-origin replies to 10.38.120.0/24 through lan2 in table 1002"
           && require hasLocalDnsOriginRule
@@ -341,6 +349,14 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS prod-like access runtime-name policy
                   && !(builtins.hasAttr "IncomingInterface" rule)
               )
               p2pRules;
+          lan2ReturnRouteTables =
+            map (r: r.Table or 0) (
+              builtins.filter (r: (r.Destination or null) == "10.38.120.0/24") lan2Routes
+            );
+          returnRuleTables =
+            map (r: r.Table or 0) (
+              builtins.filter (r: (r.To or null) == "10.38.120.0/24") (p0Rules ++ lan2Rules)
+            );
           require = cond: msg: if cond then true else throw msg;
         in
           require ((metadata.traceId or "") == traceId)
