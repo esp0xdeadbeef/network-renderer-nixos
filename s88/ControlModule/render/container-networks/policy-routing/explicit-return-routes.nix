@@ -1,59 +1,17 @@
-{
-  lib,
-  interfaces,
-  interfaceNames,
-  renderedInterfaceNames,
-  addressForFamily,
-  ipv4PeerFor31,
-  ipv6PeerFor127,
-}:
-
-let
-  isDefaultRoute =
-    route:
-    (route.dst or null) == "0.0.0.0/0"
-    || (route.dst or null) == "::/0"
-    || (route.dst or null) == "0000:0000:0000:0000:0000:0000:0000:0000/0";
-
-  isServiceDnsReachabilityRoute =
-    route:
-    builtins.isAttrs route && (((route.intent or { }).kind or null) == "service-dns-reachability");
-  isServiceEndpointReachabilityRoute =
-    route:
-    builtins.isAttrs route && (((route.intent or { }).kind or null) == "service-endpoint-reachability");
-  isPolicyTableComplementRoute =
-    route: builtins.isAttrs route && (((route.intent or { }).source or null) == "policy-default-lane");
-
-  explicitDestinationsForPolicyTenant = tenantKey: [ ];
-in
-{
-  forPolicyInterface =
-    sourceIfName:
-    let
-      sourceIface = interfaces.${sourceIfName} or { };
-      sourceRenderedName = renderedInterfaceNames.${sourceIfName};
-      peer4 = ipv4PeerFor31 (addressForFamily 4 sourceIface);
-      peer6 = ipv6PeerFor127 (addressForFamily 6 sourceIface);
-    in
-    lib.filter (route: route != null) (
-      map (
-        dst:
-        let
-          isIpv6 = builtins.isString dst && lib.hasInfix ":" dst;
-          gateway = if isIpv6 then peer6 else peer4;
-        in
-        if gateway == null then
-          null
-        else if isIpv6 then
-          {
-            inherit dst;
-            via6 = gateway;
-          }
-        else
-          {
-            inherit dst;
-            via4 = gateway;
-          }
-      ) (explicitDestinationsForPolicyTenant sourceRenderedName)
-    );
-}
+# NUKED: this file built policy in the renderer. Do not bring it back.
+#
+# The rules it produced (which ingress carries a scope, which lanes exist, the
+# suppress-main rule, the return routes) are POLICY, and policy is a canonical
+# collection now:
+#
+#   use `canonicalPolicyRules` (network-realization-schema b041584) published by
+#   network-control-plane-model and projected by network-realization-model.
+#
+# See network-renderer-nixos s88/ControlModule/render/container-networks/policy-routing.nix,
+# which maps that collection to systemd-networkd and fails closed with this path
+# when the bundle carries policy scope but publishes no plan.
+#
+# The same files were named in FS-310-HDS-040-SDS-010-SMS-101 and
+# FS-380-HDS-020-SDS-010-SMS-050; the contract entry that keeps them gone is
+# network-realization-model/lib/renderer-input-contract.nix ("canonicalPolicyRules").
+throw "FS-310-HDS-040-SDS-010-SMS-101: policy is not built in the renderer; use canonicalPolicyRules from network-control-plane-model (via network-realization-model)"

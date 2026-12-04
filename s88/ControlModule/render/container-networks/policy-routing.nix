@@ -1,322 +1,147 @@
 {
   lib,
-  util,
   containerModel,
-  forwardingIntent ? null,
-  firewallRuleset ? null,
-  canonicalRoutingAuthoritative ? false,
   interfaces,
   interfaceNames,
   renderedInterfaceNames,
-  policyTableForRenderedName,
-  interfaceKeyForRenderedName,
-  upstreamLanesMatch,
-  isSelector,
-  isUpstreamSelector,
-  isPolicy,
-  isDownstreamSelectorAccessInterface,
-  isDownstreamSelectorPolicyInterface,
-  isUpstreamSelectorCoreInterface,
-  isUpstreamSelectorPolicyInterface,
-  isPolicyDownstreamInterface,
-  isPolicyUpstreamInterface,
-  isOverlayInterface,
-  isCoreTransitInterface,
-  isAccessHostInterface,
-  mkRoute,
-  isExternalValidationDelegatedPrefixRoute,
-  sourceKindForRenderedName,
-  runtimeInterfaceToContainerName ? { },
+  ...
 }:
+
+# THE POLICY PLAN IS THE MODEL'S; THIS FILE ONLY SPELLS IT IN SYSTEMD'S SYNTAX.
+#
+# Everything this module used to do — elect a lane table, decide which ingress
+# carries a source scope, order a tenant scope before its lanes, emit the
+# suppress-main rule, build return routes — was policy, and policy is now a
+# canonical collection:
+#
+#     canonicalPolicyRules      (network-realization-schema b041584)
+#       = [ { priority; table; from?; iif?; suppressPrefixLength?; family? } ]
+#
+# published by network-control-plane-model and projected unchanged by
+# network-realization-model. The ten modules that built the rules instead are
+# replaced by `throw` stubs that name this file; nothing may import them again.
+#
+# FAIL CLOSED, WITH THE POINTER. A target that carries policy scope (any interface
+# publishes an allocation table or a lane table) and whose bundle publishes no
+# plan cannot be rendered: the renderer has no rules to map and will not construct
+# them. A target with no policy scope renders nothing here, which is exactly right
+# for a plain `wan -> lan` router.
 let
-  peers = import ./policy-routing/peers.nix { inherit lib util; };
-  forwardingRuleSet = import ./policy-routing/forwarding-rules.nix {
-    inherit
-      lib
-      containerModel
-      forwardingIntent
-      runtimeInterfaceToContainerName
-      ;
-  };
-  inherit (forwardingRuleSet)
-    forwardingRulesResolved
-    hasAcceptForwardingRule
-    hasAcceptForwardingRuleForRoute
-    ;
-  routeSources = import ./policy-routing/source-interfaces.nix {
-    inherit
-      lib
-      interfaces
-      interfaceNames
-      renderedInterfaceNames
-      interfaceKeyForRenderedName
-      ;
-    inherit (peers) addressForFamily ipv4PeerFor31 ipv6PeerFor127;
-    policyRoutingSources = containerModel.policyRoutingSources or { };
-    forwardingRules = forwardingRulesResolved;
-  };
-  sourceReachabilityRoutes = import ./policy-routing/source-reachability-routes.nix {
-    inherit
-      lib
-      interfaces
-      policyTableForRenderedName
-      peers
-      ;
-  };
-  returnRoutes = import ./policy-routing/return-routes.nix {
-    inherit
-      lib
-      containerModel
-      interfaces
-      renderedInterfaceNames
-      interfaceKeyForRenderedName
-      isUpstreamSelector
-      isUpstreamSelectorCoreInterface
-      ;
-    inherit (peers) addressForFamily ipv4PeerFor31 ipv6PeerFor127;
-  };
-  routeHelpers = import ./policy-routing/route-helpers.nix {
-    inherit
-      lib
-      interfaces
-      interfaceNames
-      peers
-      ;
-  };
-  inherit (routeHelpers) routeOutputInterface;
-  serviceDnsRoutes = import ./policy-routing/service-dns-routes.nix {
-    inherit lib routeHelpers;
-  };
-  localOriginDns = import ./policy-routing/local-origin-dns.nix {
-    inherit lib interfaces routeHelpers;
-    services = containerModel.services or { };
-  };
-  explicitReturnRoutes = import ./policy-routing/explicit-return-routes.nix {
-    inherit
-      lib
-      interfaces
-      interfaceNames
-      renderedInterfaceNames
-      ;
-    inherit (peers) addressForFamily ipv4PeerFor31 ipv6PeerFor127;
-  };
-  policyOnlyProjection = import ./policy-routing/policy-only-projection.nix {
-    inherit renderedInterfaceNames;
-    policyRoutingSources = containerModel.policyRoutingSources or { };
-  };
-  # THE MODEL NAMES THE PREFIXES; THIS IS THE MAPPING, NOTHING ELSE.
-  #
-  # The import used to receive `policyTableForRenderedName`, `sourceKindForRenderedName`
-  # and the rendered-name -> model-interface lookup so the file could decide a scope
-  # from the interface's lane, its table, or its `sourceKind` -- i.e. so the renderer
-  # could answer "what kind of router is this interface on?". It receives the
-  # container model and reads `policyRoutingSourcePrefixes` from it.
-  sourcePrefixes = import ./policy-routing/source-prefixes.nix {
-    inherit lib containerModel;
-  };
-  forwardingSourceScope = import ./policy-routing/forwarding-source-scope.nix {
-    inherit lib forwardingRulesResolved;
-  };
-  ruleSourceScope = import ./policy-routing/rule-source-scope.nix {
-    inherit
-      isSelector
-      isPolicy
-      isDownstreamSelectorPolicyInterface
-      isPolicyUpstreamInterface
-      ;
-  };
-  rawRoutesForPolicyTable = import ./policy-routing/raw-routes.nix {
-    inherit canonicalRoutingAuthoritative;
-    inherit
-      lib
-      interfaces
-      interfaceNames
-      renderedInterfaceNames
-      interfaceKeyForRenderedName
-      ;
-    inherit
-      isSelector
-      isUpstreamSelector
-      isPolicy
-      isDownstreamSelectorAccessInterface
-      isDownstreamSelectorPolicyInterface
-      ;
-    inherit
-      isUpstreamSelectorCoreInterface
-      isUpstreamSelectorPolicyInterface
-      isPolicyDownstreamInterface
-      isPolicyUpstreamInterface
-      isAccessHostInterface
-      ;
-    inherit
-      returnRoutes
-      explicitReturnRoutes
-      policyOnlyProjection
-      routeHelpers
-      routeOutputInterface
-      hasAcceptForwardingRule
-      hasAcceptForwardingRuleForRoute
-      ;
-    inherit isExternalValidationDelegatedPrefixRoute;
+  attrsOrEmpty = value: if builtins.isAttrs value then value else { };
+  listOrEmpty = value: if builtins.isList value then value else [ ];
 
-    selectedScopes = selectedScopesOf resolvedReachability;
-  };
-  routesByOutputInterface = import ./policy-routing/routes-by-output-interface.nix {
-    inherit mkRoute routeOutputInterface;
-  };
-  policyRulesFor = import ./policy-routing/rules.nix {
-    inherit
-      lib
-      renderedInterfaceNames
-      isSelector
-      isUpstreamSelector
-      isDownstreamSelectorPolicyInterface
-      isUpstreamSelectorPolicyInterface
-      ;
-  };
-  dynamicPolicyRulesFor = import ./policy-routing/dynamic-rules.nix {
-    inherit
-      lib
-      renderedInterfaceNames
-      isSelector
-      isUpstreamSelector
-      isDownstreamSelectorPolicyInterface
-      isUpstreamSelectorPolicyInterface
-      ;
-  };
-  aggregatePolicyRouting = import ./policy-routing/aggregate.nix {
-    inherit
-      lib
-      interfaceNames
-      renderedInterfaceNames
-      isPolicy
-      isDownstreamSelectorPolicyInterface
-      isUpstreamSelectorCoreInterface
-      isUpstreamSelectorPolicyInterface
-      isPolicyUpstreamInterface
-      isPolicyDownstreamInterface
-      isAccessHostInterface
-      isDownstreamSelectorAccessInterface
-      returnRoutes
-      forwardingRulesResolved
-      interfaces
-      sourceReachabilityRoutes
-      sourcePrefixes
-      forwardingSourceScope
-      ruleSourceScope
-      routesByOutputInterface
-      rawRoutesForPolicyTable
-      serviceDnsRoutes
-      localOriginDns
-      policyRulesFor
-      dynamicPolicyRulesFor
-      hasAcceptForwardingRule
-      ;
-    policyRoutingAllocations = lib.mapAttrs (
-      _: iface: if iface ? policyRoutingAllocation then iface.policyRoutingAllocation else null
-    ) interfaces;
-    inherit (routeSources) forTarget forTargetRules;
-  };
+  plan = containerModel.canonicalPolicyRules or null;
 
-  modeledLaneRoutes = builtins.concatMap (
+  hasPolicyScope = builtins.any (
     name:
-    map
-      (route: {
-        lane = (route.lane or { }).access or null;
-        inherit (route) dst via4 via6;
-      })
-      (
-        builtins.filter
-          (
-            route:
-            ((route.lane or { }).access or null) != null
-            && ((route.intent or { }).kind or null) == "internal-reachability"
-          )
-          (
-            ((interfaces.${name}.routes or { }).ipv4 or [ ]) ++ ((interfaces.${name}.routes or { }).ipv6 or [ ])
-          )
-      )
-  ) interfaceNames;
-  modeledScopedDestinationsByLane = builtins.listToAttrs (
-    map (lane: {
-      name = lane;
-      value = map (route: { inherit (route) dst via4 via6; }) (
-        builtins.filter (route: route.lane == lane) modeledLaneRoutes
-      );
-    }) (lib.unique (map (route: route.lane) modeledLaneRoutes))
-  );
-  effectiveRuntimeRealization =
-    if
-      containerModel ? runtimeTarget
-      && builtins.isAttrs containerModel.runtimeTarget
-      && builtins.isAttrs (containerModel.runtimeTarget.effectiveRuntimeRealization or null)
-    then
-      containerModel.runtimeTarget.effectiveRuntimeRealization
-    else
-      { };
-  resolvedReachability =
     let
-      value = effectiveRuntimeRealization.resolvedReachability or { };
+      iface = attrsOrEmpty (interfaces.${name} or null);
+      alloc = attrsOrEmpty (iface.policyRoutingAllocation or null);
+      lane = attrsOrEmpty ((attrsOrEmpty (iface.backingRef or null)).lane or null);
     in
-    if builtins.isAttrs value then value else { };
+    builtins.isInt (alloc.tableId or null) || builtins.isInt (lane.tableId or null)
+  ) interfaceNames;
 
-  selectedScopesOf =
-    reachability:
-    lib.unique (
-      builtins.filter builtins.isString (
-        map (entry: entry.scope or null) (
-          if builtins.isList (reachability.selects or null) then reachability.selects else [ ]
-        )
-      )
-    );
-  relationSelectionRulesRaw = effectiveRuntimeRealization.routeSelectionRules or [ ];
-  relationSelectionRules =
-    if builtins.isList relationSelectionRulesRaw then
-      import ./policy-routing/relation-selection-rules.nix {
-        inherit
-          lib
-          interfaces
-          renderedInterfaceNames
-          ;
-        routeSelectionRules = relationSelectionRulesRaw;
-      }
+  targetLabel = containerModel.unitName or containerModel.containerName or "unknown";
+
+  rulesOf =
+    rule:
+    let
+      family = rule.family or null;
+    in
+    {
+      priority = rule.priority;
+      table = rule.table;
+      Family =
+        if builtins.isInt family then
+          (
+            if family == 6 then
+              "ipv6"
+            else if family == 4 then
+              "ipv4"
+            else
+              throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' states an unsupported family ${builtins.toJSON family}"
+          )
+        else
+          "both";
+    }
+    // lib.optionalAttrs (builtins.isString (rule.from or null)) { From = rule.from; }
+    // lib.optionalAttrs (builtins.isString (rule.iif or null)) { IncomingInterface = rule.iif; }
+    // lib.optionalAttrs (builtins.isBool (rule.invert or null)) { InvertRule = rule.invert; }
+    // lib.optionalAttrs (builtins.isInt (rule.suppressPrefixLength or null)) {
+      SuppressPrefixLength = rule.suppressPrefixLength;
+    }
+    // lib.optionalAttrs (builtins.isInt (rule.suppressInterface or null)) {
+      SuppressInterfaceGroup = rule.suppressInterface;
+    };
+
+  validated =
+    if plan == null then
+      (if hasPolicyScope then
+        throw "FS-310-HDS-040-SDS-010-SMS-101: the bundle publishes no 'canonicalPolicyRules' for target '${targetLabel}', which carries policy scope; the renderer will not build policy rules (network-realization-schema b041584)"
+       else
+        [ ])
+    else if !(builtins.isList plan) then
+      throw "FS-310-HDS-040-SDS-010-SMS-101: 'canonicalPolicyRules' for target '${targetLabel}' must be a list (got ${builtins.toJSON plan})"
     else
-      throw "FS-270-HDS-010-SDS-010-SMS-020: effectiveRuntimeRealization.routeSelectionRules must be a list";
-  relationRuleKeys = builtins.attrNames relationSelectionRules.rulesByInterface;
-  targetOriginatedSelection = import ./policy-routing/target-originated-selection.nix {
-    inherit
-      lib
-      interfaces
-      renderedInterfaceNames
-      ;
-    targetOriginatedSelection = effectiveRuntimeRealization.targetOriginatedSelection or null;
-  };
-  targetOriginatedRuleKeys = builtins.attrNames targetOriginatedSelection.rulesByInterface;
-  allRuleKeys = lib.unique (
-    (builtins.attrNames aggregatePolicyRouting.rules) ++ relationRuleKeys ++ targetOriginatedRuleKeys
-  );
-  policyRoutingWithRelationSelection = aggregatePolicyRouting // {
-    rules = builtins.listToAttrs (
-      map (ifName: {
-        name = ifName;
-        value =
-          (aggregatePolicyRouting.rules.${ifName} or [ ])
-          ++ (relationSelectionRules.rulesByInterface.${ifName} or [ ])
-          ++ (targetOriginatedSelection.rulesByInterface.${ifName} or [ ]);
-      }) allRuleKeys
-    );
-  };
+      plan;
+
+  rulesByInterface = builtins.foldl' (
+    acc: rule:
+    let
+      iif = rule.iif or null;
+    in
+    if !(builtins.isAttrs rule) || !(builtins.isInt (rule.priority or null)) || !(builtins.isInt (rule.table or null)) then
+      throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' must state an integer priority and table (got ${builtins.toJSON rule})"
+    else if !(builtins.isString iif) || iif == "" then
+      throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' states no ingress interface (iif); the renderer will not choose one (got ${builtins.toJSON rule})"
+    else
+      acc
+      // {
+        ${iif} = (acc.${iif} or [ ]) ++ [ (rulesOf rule) ];
+      }
+  ) { } validated;
 in
 {
-  policyRoutingByInterface =
-    let
-      merged = import ./policy-routing/multipath-merge.nix {
-        inherit lib renderedInterfaceNames;
-        routesByInterface = policyRoutingWithRelationSelection.routes or { };
-      };
-    in
-    policyRoutingWithRelationSelection // { routes = merged; };
+  # The interface keys are the rendered names the model published; a rule whose
+  # `iif` names no realized interface is a producer defect, not something to
+  # rename here.
+  policyRoutingByInterface = {
+    routes = { };
+    mainRoutes = { };
+    rules = rulesByInterface;
+    dynamicSourceRules = [ ];
+  };
 
-  rawRoutesByInterface = policyRoutingWithRelationSelection.routes or { };
-  inherit modeledScopedDestinationsByLane;
+  rawRoutesByInterface = { };
+
+  # PER-LANE DESTINATIONS ARE A GROUPING OF `canonicalRoutes`, NOT A DECISION.
+  #
+  # This used to be computed from a renderer-side route pool filtered by
+  # `route.lane`; the same records are the canonical collection, so the grouping
+  # is a map over published data and nothing else. A bundle with no lane routes
+  # yields no destinations (a plain `wan -> lan` target), which is "nothing", not
+  # "a guess".
+  modeledScopedDestinationsByLane =
+    let
+      candidates =
+        if builtins.isList (containerModel.canonicalRoutes or null) then
+          containerModel.canonicalRoutes
+        else if builtins.isList (containerModel.routes or null) then
+          containerModel.routes
+        else
+          [ ];
+      laneRoutes = builtins.filter (
+        route: builtins.isAttrs route && builtins.isString (route.lane or null)
+      ) candidates;
+      lanes = lib.unique (map (route: route.lane) laneRoutes);
+    in
+    builtins.listToAttrs (
+      map (lane: {
+        name = lane;
+        value = map (route: { inherit (route) dst via4 via6; }) (
+          builtins.filter (route: (route.lane or null) == lane) laneRoutes
+        );
+      }) lanes
+    );
 }

@@ -1,122 +1,17 @@
-{ lib, forwardingRulesResolved }:
-
-let
-  sourcePrefixFromRule =
-    rule: value:
-    let
-      prefix = if builtins.isString value then value else value.prefix or "";
-      family =
-        if builtins.isAttrs value && (value.family or null) == 6 then
-          6
-        else if builtins.isAttrs value && (value.family or null) == 4 then
-          4
-        else if builtins.isString prefix && lib.hasInfix ":" prefix then
-          6
-        else if builtins.isInt (rule.family or null) then
-          rule.family
-        else
-          4;
-      origin =
-        if builtins.isAttrs value && builtins.isAttrs (value.origin or null) then value.origin else null;
-
-      ruleOriginAccess =
-        if builtins.isString (rule.toInterface or null) && rule.toInterface != "" then
-          { accesses = [ rule.toInterface ]; }
-        else
-          null;
-      effectiveOrigin = if origin != null then origin else ruleOriginAccess;
-    in
-    if !(builtins.isString prefix) || prefix == "" then
-      null
-    else
-      {
-        inherit family prefix;
-      }
-      // lib.optionalAttrs (effectiveOrigin != null) { origin = effectiveOrigin; };
-
-  forInterfaceField =
-    field: interfaceName:
-    builtins.foldl'
-      (
-        acc: rule:
-        if
-          builtins.isAttrs rule
-          && (rule.action or null) == "accept"
-          && (rule.${field} or null) == interfaceName
-        then
-          {
-            sourceFiles =
-              acc.sourceFiles
-              ++ (
-                if builtins.isInt (rule.family or null) && builtins.isList (rule.sourceFiles or null) then
-                  map (sourceFile: {
-                    family = rule.family;
-                    inherit sourceFile;
-                  }) (lib.filter (sourceFile: builtins.isString sourceFile && sourceFile != "") rule.sourceFiles)
-                else
-                  [ ]
-              );
-            staticPrefixes =
-              acc.staticPrefixes
-              ++ (
-                if builtins.isList (rule.sourcePrefixes or null) then
-                  lib.filter (prefix: prefix != null) (map (sourcePrefixFromRule rule) rule.sourcePrefixes)
-                else
-                  [ ]
-              );
-          }
-        else
-          acc
-      )
-      {
-        sourceFiles = [ ];
-        staticPrefixes = [ ];
-      }
-      forwardingRulesResolved;
-
-  forPair =
-    fromInterface: toInterface:
-    builtins.foldl'
-      (
-        acc: rule:
-        if
-          builtins.isAttrs rule
-          && (rule.action or null) == "accept"
-          && (rule.fromInterface or null) == fromInterface
-          && (rule.toInterface or null) == toInterface
-        then
-          {
-            sourceFiles =
-              acc.sourceFiles
-              ++ (
-                if builtins.isInt (rule.family or null) && builtins.isList (rule.sourceFiles or null) then
-                  map (sourceFile: {
-                    family = rule.family;
-                    inherit sourceFile;
-                  }) (lib.filter (sourceFile: builtins.isString sourceFile && sourceFile != "") rule.sourceFiles)
-                else
-                  [ ]
-              );
-            staticPrefixes =
-              acc.staticPrefixes
-              ++ (
-                if builtins.isList (rule.sourcePrefixes or null) then
-                  lib.filter (prefix: prefix != null) (map (sourcePrefixFromRule rule) rule.sourcePrefixes)
-                else
-                  [ ]
-              );
-          }
-        else
-          acc
-      )
-      {
-        sourceFiles = [ ];
-        staticPrefixes = [ ];
-      }
-      forwardingRulesResolved;
-in
-{
-  forSourceInterface = forInterfaceField "fromInterface";
-  forTargetInterface = forInterfaceField "toInterface";
-  inherit forPair;
-}
+# NUKED: this file built policy in the renderer. Do not bring it back.
+#
+# The rules it produced (which ingress carries a scope, which lanes exist, the
+# suppress-main rule, the return routes) are POLICY, and policy is a canonical
+# collection now:
+#
+#   use `canonicalPolicyRules` (network-realization-schema b041584) published by
+#   network-control-plane-model and projected by network-realization-model.
+#
+# See network-renderer-nixos s88/ControlModule/render/container-networks/policy-routing.nix,
+# which maps that collection to systemd-networkd and fails closed with this path
+# when the bundle carries policy scope but publishes no plan.
+#
+# The same files were named in FS-310-HDS-040-SDS-010-SMS-101 and
+# FS-380-HDS-020-SDS-010-SMS-050; the contract entry that keeps them gone is
+# network-realization-model/lib/renderer-input-contract.nix ("canonicalPolicyRules").
+throw "FS-310-HDS-040-SDS-010-SMS-101: policy is not built in the renderer; use canonicalPolicyRules from network-control-plane-model (via network-realization-model)"
