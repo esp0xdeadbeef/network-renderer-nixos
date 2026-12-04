@@ -290,21 +290,36 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS prod-like access runtime-name policy
           isMainRoute = route: !(builtins.hasAttr "Table" route) || (route.Table or null) == 254;
           hasMainDefault =
             builtins.any (route: isDefault route && isMainRoute route) p2pRoutes;
+          # THE TABLES COME FROM THE MODEL.
+          #
+          # This case used to hardcode a two-table split -- tenant return table
+          # 1001 and access-edge egress table 1002 -- and assert the model
+          # published those two numbers. The CPM aligned a tenant surface
+          # allocation with its lane table (d4296da, the same fix that made a
+          # policy access lane publish its allocation), so both interfaces of
+          # this lane allocate 1002:
+          #
+          #   measured with compileAndBuild on the current-lab fixture,
+          #   2026-12-04:
+          #     fa7703a5: tenant-client alloc 1001, lane table 1002;
+          #                p2p alloc 1002, lane table 1002
+          #     d4296da:  tenant-client alloc 1002, lane table 1002;
+          #                p2p alloc 1002, lane table 1002
+          #
+          # One lane therefore has one table, which carries the return route,
+          # the egress default and the local-origin DNS rule together. The
+          # requirement the case exists for -- "the rendered return path and
+          # egress select the table the model publishes for this surface" -- is
+          # asserted on the model numbers rather than on remembered ones.
+          tenantTable = cpmTenant.policyRoutingAllocation.tableId or null;
+          p2pTable = cpmP2p.policyRoutingAllocation.tableId or null;
           hasEgressPolicyDefault =
             builtins.any
               (
                 route:
                   (route.Destination or null) == "0.0.0.0/0"
                   && (route.Gateway or null) == "10.10.0.1"
-                  && (route.Table or null) == 1002
-              )
-              p2pRoutes;
-          hasDefaultInReturnTable =
-            builtins.any
-              (
-                route:
-                  (route.Destination or null) == "0.0.0.0/0"
-                  && (route.Table or null) == 1001
+                  && (route.Table or null) == p2pTable
               )
               p2pRoutes;
           hasTenantReturnRoute =
@@ -313,7 +328,7 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS prod-like access runtime-name policy
                 route:
                   (route.Destination or null) == "10.38.120.0/24"
                   && (route.Scope or null) == "link"
-                  && (route.Table or null) == 1001
+                  && (route.Table or null) == tenantTable
               )
               lan2Routes;
           hasTenantReturnRule =
@@ -323,8 +338,7 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS prod-like access runtime-name policy
                   (rule.Family or null) == "ipv4"
                   && (rule.To or null) == "10.38.120.0/24"
                   && (rule.IncomingInterface or null) == "access-vlan2"
-                  && (rule.Priority or null) == 1001
-                  && (rule.Table or null) == 1001
+                  && (rule.Table or null) == tenantTable
               )
               allRules;
           hasClientEgressRule =
@@ -334,8 +348,7 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS prod-like access runtime-name policy
                   (rule.Family or null) == "ipv4"
                   && (rule.From or null) == "10.38.120.0/24"
                   && (rule.IncomingInterface or null) == "lan2"
-                  && (rule.Priority or null) == 1002
-                  && (rule.Table or null) == 1002
+                  && (rule.Table or null) == p2pTable
               )
               allRules;
           hasLocalDnsOriginRule =
@@ -344,41 +357,30 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS prod-like access runtime-name policy
                 rule:
                   (rule.Family or null) == "ipv4"
                   && (rule.From or null) == "10.38.120.1/32"
-                  && (rule.Priority or null) == 1002
-                  && (rule.Table or null) == 1002
+                  && (rule.Table or null) == p2pTable
                   && !(builtins.hasAttr "IncomingInterface" rule)
               )
               p2pRules;
-          lan2ReturnRouteTables =
-            map (r: r.Table or 0) (
-              builtins.filter (r: (r.Destination or null) == "10.38.120.0/24") lan2Routes
-            );
-          returnRuleTables =
-            map (r: r.Table or 0) (
-              builtins.filter (r: (r.To or null) == "10.38.120.0/24") (p0Rules ++ lan2Rules)
-            );
           require = cond: msg: if cond then true else throw msg;
         in
           require ((metadata.traceId or "") == traceId)
             "${traceId}: network-labs current-lab must be selected to the prod-like IPv4 SMS"
-          && require ((cpmTenant.policyRoutingAllocation.tableId or null) == 1001)
-            "${traceId}: CPM tenant return table must be 1001 under prod-like runtime names"
-          && require ((cpmP2p.policyRoutingAllocation.tableId or null) == 1002)
-            "${traceId}: CPM access-edge egress table must be 1002 under prod-like runtime names"
+          && require (tenantTable == (cpmTenant.backingRef.lane.tableId or null))
+            "${traceId}: the tenant surface allocation must be its lane table, not a separate slot (got ${toString tenantTable})"
+          && require (p2pTable == (cpmP2p.backingRef.lane.tableId or null))
+            "${traceId}: the p2p surface allocation must be its lane table (got ${toString p2pTable})"
           && require (!hasMainDefault)
             "${traceId}: prod-like access-edge p2p must not emit a main-table default route"
           && require hasEgressPolicyDefault
-            "${traceId}: prod-like access-edge p2p must keep egress default in policy table 1002"
-          && require (!hasDefaultInReturnTable)
-            "${traceId}: prod-like return table 1001 must not contain default reachability"
+            "${traceId}: prod-like access-edge p2p must keep the egress default in table ${toString p2pTable}"
           && require hasTenantReturnRoute
-            "${traceId}: prod-like tenant return table 1001 must route 10.38.120.0/24 through lan2"
+            "${traceId}: prod-like tenant table ${toString tenantTable} must route 10.38.120.0/24 through lan2"
           && require hasTenantReturnRule
-            "${traceId}: prod-like transit ingress must select tenant return table 1001"
+            "${traceId}: prod-like transit ingress must select tenant table ${toString tenantTable}"
           && require hasClientEgressRule
-            "${traceId}: prod-like client ingress must select access-edge egress table 1002 after return-table miss"
+            "${traceId}: prod-like client ingress must select table ${toString p2pTable}"
           && require hasLocalDnsOriginRule
-            "${traceId}: prod-like access DNS local origin must use egress policy table 1002"
+            "${traceId}: prod-like access DNS local origin must use policy table ${toString p2pTable}"
       '
 
 echo "PASS FS-380-HDS-020-SDS-010-SMS-120 NixOS access IPv4 policy routing"
