@@ -92,24 +92,51 @@ let
         ownership = communicationResolved.ownership;
       };
 
-  ruleModelOrRuleset =
-    if policyModulePath == null then
-      null
+  # THE RULES ARE A CANONICAL COLLECTION; THIS FILE ONLY SHAPES THEM.
+  #
+  # Every `policy/**` module below used to decide *which* rules exist (access,
+  # core, selectors, NAT, service NAT, relation pairs). That is model meaning, and
+  # the collection is named now:
+  #
+  #   canonicalFirewallRules   (network-realization-schema b041584)
+  #     = { inputRules = [...]; forwardRules = [...]; outputRules = [...];
+  #         natRules = [...]; runtimeAddressSets = {...}; }
+  #
+  # A rule whose address is learned at runtime may say so instead of carrying an
+  # address: `{ runtimeAddressSet = "wan-v4"; }` names an nft set the host fills on
+  # boot (the dynamic public IPv4/IPv6 case). That is the supported way to keep a
+  # rule out of static config without the renderer inventing one.
+  #
+  # `policy/**` is replaced by `throw` stubs that name this collection. A target
+  # that needs a firewall but whose bundle publishes no collection fails closed
+  # here, with the pointer; a target with no firewall intent returns null.
+  canonicalFirewallRules =
+    if builtins.isAttrs (canonicalCollections.canonicalFirewallRules or null) then
+      canonicalCollections.canonicalFirewallRules
     else
-      import policyModulePath (
-        args
-        // {
-          inherit
-            lib
-            ;
-          interfaceView = interfaceViewResolved;
-          endpointMap = endpointMapResolved;
-          forwardingIntent = forwardingIntentResolved;
-          communicationContract = communicationResolved.communicationContract;
-          ownership = communicationResolved.ownership;
-          inherit source;
-        }
-      );
+      null;
+
+  hasFirewallIntent =
+    policyModulePath != null
+    && (
+      (forwardingIntentResolved != null)
+      || builtins.length (builtins.filter builtins.isString wanIfs) > 0
+      || builtins.length (builtins.filter builtins.isString lanIfs) > 0
+    );
+
+  ruleModelOrRuleset =
+    if canonicalFirewallRules != null then
+      {
+        inputRules = canonicalFirewallRules.inputRules or [ ];
+        forwardRules = canonicalFirewallRules.forwardRules or [ ];
+        outputRules = canonicalFirewallRules.outputRules or [ ];
+        natRules = canonicalFirewallRules.natRules or [ ];
+        runtimeAddressSets = canonicalFirewallRules.runtimeAddressSets or { };
+      }
+    else if hasFirewallIntent then
+      throw "FS-310-HDS-010-SDS-010-SMS-110: the bundle publishes no 'canonicalFirewallRules' for this target; the renderer will not build firewall policy (use the canonical collection from network-control-plane-model; network-realization-schema b041584)"
+    else
+      null;
 in
 if ruleModelOrRuleset == null then
   null
