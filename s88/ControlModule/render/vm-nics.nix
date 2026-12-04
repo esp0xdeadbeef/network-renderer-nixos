@@ -52,6 +52,19 @@ let
     && macValid;
   validNics = builtins.all validateNic nics;
 
+  # `-device` HAS NO "LET QEMU CHOOSE" FORM.
+  #
+  # The plain path can omit `model=` and QEMU picks its default NIC; a vhost NIC
+  # is emitted as `-device <model>,netdev=…`, which names a driver. So a vhost NIC
+  # whose binding states no `model` cannot be rendered at all -- and picking
+  # `virtio-net-pci` for it (what this file used to do, in both the default and the
+  # hardcoded device string) is the renderer inventing a platform fact the binding
+  # never stated. Such a NIC suppresses QEMU NIC output with a named diagnostic.
+  vhostNicWithoutModel = builtins.filter (
+    nic: (nic.vhost or false) == true && !(builtins.isString (nic.model or null))
+  ) nics;
+  modelDeclaredForVhost = builtins.length vhostNicWithoutModel == 0;
+
   missingTarget = bindingDeclaresVmTargets && !targetPresent;
   invalidTarget = targetPresent && (!explicitNicSet || nics == [ ] || !validNics);
   duplicateIds = targetPresent && builtins.length nicIds != builtins.length uniqueNicIds;
@@ -60,7 +73,13 @@ let
     || !(target ? expectedNicCount)
     || (builtins.isInt target.expectedNicCount && target.expectedNicCount == builtins.length nics);
   valid =
-    targetPresent && explicitNicSet && nics != [ ] && validNics && !duplicateIds && expectedCountValid;
+    targetPresent
+    && explicitNicSet
+    && nics != [ ]
+    && validNics
+    && !duplicateIds
+    && expectedCountValid
+    && modelDeclaredForVhost;
 
   warning = code: message: "FS-982-HDS-010-SDS-010-SMS-130: ${code} [platform-binding]: ${message}";
   warnings =
@@ -75,20 +94,32 @@ let
     )
     ++ lib.optional (!expectedCountValid) (
       warning "VM_NIC_CARDINALITY_MISMATCH" "expectedNicCount does not match the ordered NIC set; QEMU NIC output is suppressed"
+    )
+    ++ lib.optional (!modelDeclaredForVhost) (
+      warning "VM_NIC_MODEL_MISSING"
+        "a vhost NIC states no device `model`; the renderer cannot emit `-device` without one and will not choose a model for the binding; QEMU NIC output is suppressed"
     );
 
   vhostQueues = nic: if builtins.isInt (nic.queues or null) then nic.queues else 1;
   vhostTapName = nic: "tap-${nic.nicId}";
   isVhostNic = nic: (nic.vhost or false) == true;
 
+  # THE DEVICE MODEL IS A BINDING FACT, NOT A DEFAULT TO INVENT.
+  #
+  # This read `nic.model or "virtio-net-pci"`: when the validated binding did not
+  # name the device model, the renderer supplied one. That is the same class as
+  # every other invented fact -- the output then cannot be told apart from a
+  # binding that really asked for virtio-net-pci. Without the field the `model=`
+  # segment is omitted and QEMU's own default applies; the binding states a model
+  # when it needs one.
   plainOptionFor =
     nic:
     let
       bridge = nic.attachment.name;
-      model = nic.model or "virtio-net-pci";
+      modelOption = if builtins.isString (nic.model or null) then ",model=${nic.model}" else "";
       macOption = if nic.mac or null == null then "" else ",mac=${nic.mac.address}";
     in
-    "-nic bridge,br=${bridge}${macOption},model=${model}";
+    "-nic bridge,br=${bridge}${macOption}${modelOption}";
 
   vhostOptionsFor =
     nic:
@@ -100,7 +131,7 @@ let
       "-netdev"
       "tap,id=vnic-${nic.nicId},ifname=${vhostTapName nic},script=no,downscript=no,vhost=on,queues=${toString queues}"
       "-device"
-      "virtio-net-pci,netdev=vnic-${nic.nicId}${macDevice},mq=on,vectors=${toString (2 * queues + 2)}"
+      "${nic.model},netdev=vnic-${nic.nicId}${macDevice},mq=on,vectors=${toString (2 * queues + 2)}"
     ];
 
   optionFor = nic: if isVhostNic nic then vhostOptionsFor nic else [ (plainOptionFor nic) ];
@@ -115,7 +146,8 @@ in
     else
       map (nic: {
         inherit (nic) nicId attachment;
-        model = nic.model or "virtio-net-pci";
+        # The provenance record says what the binding said, including "nothing".
+        model = nic.model or null;
         macSourceClass = if nic.mac or null == null then null else nic.mac.sourceClass;
         bindingIdentity = platformBinding.bindingIdentity;
       }) nics;
