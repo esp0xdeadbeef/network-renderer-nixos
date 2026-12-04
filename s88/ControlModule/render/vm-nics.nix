@@ -61,9 +61,15 @@ let
   # hardcoded device string) is the renderer inventing a platform fact the binding
   # never stated. Such a NIC suppresses QEMU NIC output with a named diagnostic.
   vhostNicWithoutModel = builtins.filter (
-    nic: (nic.vhost or false) == true && !(builtins.isString (nic.model or null))
+    nic: isVhostNic nic && !(builtins.isString (nic.model or null))
   ) nics;
   modelDeclaredForVhost = builtins.length vhostNicWithoutModel == 0;
+
+  # A vhost NIC names both adapters; without them it cannot be rendered.
+  vhostNicWithoutAdapter = builtins.filter (
+    nic: isVhostNic nic && hostAdapterOf nic == null
+  ) nics;
+  adaptersDeclaredForVhost = builtins.length vhostNicWithoutAdapter == 0;
 
   missingTarget = bindingDeclaresVmTargets && !targetPresent;
   invalidTarget = targetPresent && (!explicitNicSet || nics == [ ] || !validNics);
@@ -79,29 +85,63 @@ let
     && validNics
     && !duplicateIds
     && expectedCountValid
-    && modelDeclaredForVhost;
+    && modelDeclaredForVhost
+    && adaptersDeclaredForVhost;
 
-  warning = code: message: "FS-982-HDS-010-SDS-010-SMS-130: ${code} [platform-binding]: ${message}";
-  warnings =
-    lib.optional missingTarget (
-      warning "VM_NIC_PLATFORM_BINDING_MISSING" "the validated NixOS binding declares VM targets but has no target for host '${hostName}'; QEMU NIC output is suppressed"
-    )
-    ++ lib.optional invalidTarget (
-      warning "VM_NIC_BINDING_INVALID" "the host target must declare explicitNicSet=true and an ordered non-empty NIC set with stable IDs and explicit bridge attachments; QEMU NIC output is suppressed"
-    )
-    ++ lib.optional duplicateIds (
-      warning "VM_NIC_DUPLICATE_OWNER" "the host target repeats a nicId; QEMU NIC output is suppressed"
-    )
-    ++ lib.optional (!expectedCountValid) (
-      warning "VM_NIC_CARDINALITY_MISMATCH" "expectedNicCount does not match the ordered NIC set; QEMU NIC output is suppressed"
-    )
-    ++ lib.optional (!modelDeclaredForVhost) (
-      warning "VM_NIC_MODEL_MISSING"
-        "a vhost NIC states no device `model`; the renderer cannot emit `-device` without one and will not choose a model for the binding; QEMU NIC output is suppressed"
-    );
+  # A BINDING THAT CANNOT BE RENDERED IS A HARD FAILURE, NOT A WARNING.
+  #
+  # These were warnings and the module then emitted `-nic none`: a legacy binding
+  # (no explicit NIC set, a duplicate nicId, a vhost NIC with no `hostAdapter` or
+  # `model`) rendered *successfully* with the QEMU NIC output silently suppressed.
+  # The rendered host then had no network and every layer reported success -- the
+  # exact failure mode FS-982-HDS-010-SDS-010-SMS-130 exists to prevent. A warning
+  # in the renderer is a decision to continue with less than the model asked for;
+  # the renderer does not get to make that decision.
+  fail = code: message: throw "FS-982-HDS-010-SDS-010-SMS-130: ${code} [platform-binding]: ${message}";
+  _valid =
+    if !targetPresent then
+      (if bindingDeclaresVmTargets then
+        fail "VM_NIC_PLATFORM_BINDING_MISSING"
+          "the validated NixOS binding declares VM targets but has no target for host '${hostName}'"
+       else
+        true)
+    else if !explicitNicSet || nics == [ ] || !validNics then
+      fail "VM_NIC_BINDING_INVALID"
+        "the host target must declare explicitNicSet=true and an ordered non-empty NIC set with stable IDs, explicit bridge attachments and, for a vhost NIC, hostAdapter + model"
+    else if duplicateIds then
+      fail "VM_NIC_DUPLICATE_OWNER" "the host target repeats a nicId"
+    else if !expectedCountValid then
+      fail "VM_NIC_CARDINALITY_MISMATCH" "expectedNicCount does not match the ordered NIC set"
+    else if !adaptersDeclaredForVhost then
+      fail "VM_NIC_ADAPTER_MISSING"
+        "a vhost NIC states no hostAdapter; the renderer will not compose a host device name for the binding"
+    else if !modelDeclaredForVhost then
+      fail "VM_NIC_MODEL_MISSING"
+        "a vhost NIC states no device model; the renderer will not choose one for the binding"
+    else
+      true;
 
   vhostQueues = nic: if builtins.isInt (nic.queues or null) then nic.queues else 1;
-  vhostTapName = nic: "tap-${nic.nicId}";
+  # THE ADAPTER NAMES ARE THE BINDING'S FACTS.
+  #
+  # This module composed `"tap-${nicId}"` and `"vnic-${nicId}"` itself. Those are
+  # realization facts -- the host creates the tap, QEMU attaches the device to the
+  # netdev id -- and a name the binding does not state is a name the renderer
+  # invented. The binding now carries `hostAdapter` and `containerAdapter`
+  # (nixos/library/10-vms/nixos-shell-vm/renderer-pipeline-producer.nix); the
+  # renderer reads them and, for a vhost NIC that needs both, emits nothing unless
+  # both are present.
+  hostAdapterOf = nic: if builtins.isString (nic.hostAdapter or null) then nic.hostAdapter else null;
+  # `id=` IS A LOCAL TOKEN, NOT A REALIZATION FACT.
+  #
+  # The QEMU netdev id only has to be unique inside one argument list; no host, no
+  # model and no NixOS system names it. Composing it here is not the invention the
+  # `tap-`/`vnic-` names were: those were device identities the host and the guest
+  # had to agree on. A binding that wants to state it may (`containerAdapter`);
+  # otherwise the renderer's own token is derived from the NIC it renders.
+  containerAdapterOf = nic:
+    if builtins.isString (nic.containerAdapter or null) then nic.containerAdapter
+    else "vnic-${nic.nicId}";
   isVhostNic = nic: (nic.vhost or false) == true;
 
   # THE DEVICE MODEL IS A BINDING FACT, NOT A DEFAULT TO INVENT.
@@ -129,23 +169,27 @@ let
     in
     [
       "-netdev"
-      "tap,id=vnic-${nic.nicId},ifname=${vhostTapName nic},script=no,downscript=no,vhost=on,queues=${toString queues}"
+      "tap,id=${containerAdapterOf nic},ifname=${hostAdapterOf nic},script=no,downscript=no,vhost=on,queues=${toString queues}"
       "-device"
-      "${nic.model},netdev=vnic-${nic.nicId}${macDevice},mq=on,vectors=${toString (2 * queues + 2)}"
+      "${nic.model},netdev=${containerAdapterOf nic}${macDevice},mq=on,vectors=${toString (2 * queues + 2)}"
     ];
 
   optionFor = nic: if isVhostNic nic then vhostOptionsFor nic else [ (plainOptionFor nic) ];
 in
 {
   handled = bindingDeclaresVmTargets;
-  rendered = valid;
-  networkingOptions = if valid then [ "-nic none" ] ++ lib.concatMap optionFor nics else [ ];
+  rendered = builtins.seq _valid true;
+  # Force the binding verdict before any argument is produced, so a consumer that
+  # reads only `networkingOptions` cannot render a legacy binding silently.
+  networkingOptions = builtins.seq _valid (if valid then [ "-nic none" ] ++ lib.concatMap optionFor nics else [ ]);
   provenance =
     if !valid then
       [ ]
     else
       map (nic: {
         inherit (nic) nicId attachment;
+        hostAdapter = hostAdapterOf nic;
+        containerAdapter = containerAdapterOf nic;
         # The provenance record says what the binding said, including "nothing".
         model = nic.model or null;
         macSourceClass = if nic.mac or null == null then null else nic.mac.sourceClass;
@@ -157,9 +201,8 @@ in
       [ ]
     else
       map (nic: {
-        tap = vhostTapName nic;
+        tap = hostAdapterOf nic;
         bridge = nic.attachment.name;
       }) (builtins.filter isVhostNic nics);
 
-  inherit warnings;
 }
