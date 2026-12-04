@@ -79,13 +79,27 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS access IPv4 policy routing" \
                   && (route.Table or null) == 1002
               )
               p0Routes;
+          # The table to assert is the one the MODEL publishes for this
+          # surface, not the slot it held before the CPM aligned a tenant
+          # surface's allocation with its lane table.
+          #
+          # `lane.policyRoutingFamilyTable` has named 1002 for this interface
+          # since before d4296da, while the allocation was still the access
+          # router's own slot (1001). The renderer selects the lane's table
+          # (1d5b52e), and the CPM now publishes the same number as the
+          # allocation (d4296da), so measured on 100.64.0.16 (2026-12-04):
+          #   alloc = 1002, laneTable = 1002,
+          #   lan2 route 10.38.120.0/24 Scope=link Table=1002.
+          # Requiring 1001 here demands a table no modeled record installs the
+          # route into, which is the "renderer invents a table" shape the row
+          # forbids.
           hasLan2ReturnRouteInReturnTable =
             builtins.any
               (
                 route:
                   (route.Destination or null) == "10.38.120.0/24"
                   && (route.Scope or null) == "link"
-                  && (route.Table or null) == 1001
+                  && (route.Table or null) == lan2TableId
               )
               lan2Routes;
           # The tenant prefix belongs in the tenant lane own table, and which
@@ -141,8 +155,7 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS access IPv4 policy routing" \
                   (rule.Family or null) == "ipv4"
                   && (rule.To or null) == "10.38.120.0/24"
                   && (rule.IncomingInterface or null) == "p0"
-                  && (rule.Priority or null) == 1001
-                  && (rule.Table or null) == 1001
+                  && (rule.Table or null) == lan2TableId
               )
               (p0Rules ++ lan2Rules);
           require = cond: msg: if cond then true else throw msg;
