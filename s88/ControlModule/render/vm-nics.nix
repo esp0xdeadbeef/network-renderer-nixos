@@ -178,7 +178,23 @@ let
 in
 {
   handled = bindingDeclaresVmTargets;
-  rendered = builtins.seq _valid true;
+  # `rendered` answers "did this binding produce NIC output?", so a consumer may
+  # use it to decide whether to emit QEMU options at all. It must therefore be
+  # false when there is no output to emit.
+  #
+  # It used to be `builtins.seq _valid true`, which is true for every binding
+  # that does not *fail* -- including one that declares no `vmTargets` at all,
+  # which is the correct answer for a non-VM host (the s-nodus board). The flake
+  # gate reads `rendered` to decide whether to emit
+  # `virtualisation.qemu.networkingOptions`, so such a host still got QEMU
+  # options and failed to evaluate wherever the qemu-vm module is not imported:
+  #
+  #   The option `specialisation.<name>.configuration.virtualisation.qemu'
+  #   does not exist
+  #
+  # `_valid` is still forced first, so a binding that should fail closed fails
+  # here exactly as before rather than being silently reported as unrendered.
+  rendered = builtins.seq _valid valid;
   # Force the binding verdict before any argument is produced, so a consumer that
   # reads only `networkingOptions` cannot render a legacy binding silently.
   networkingOptions = builtins.seq _valid (if valid then [ "-nic none" ] ++ lib.concatMap optionFor nics else [ ]);
