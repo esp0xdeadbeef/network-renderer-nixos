@@ -12,13 +12,14 @@ let
     && contract.sourceTarget != ""
     ||
       (contract.source or null) == "inventory-overlay"
-      && (contract.sourceService or null) == "wireguard"
+      && builtins.elem (contract.sourceService or null) [ "wireguard" "nebula" ]
       && builtins.isList (contract.sourceOverlays or null)
       && contract.sourceOverlays != [ ];
 
   knownTraceIds = [
     "FS-800-HDS-030-SDS-020-SMS-040"
     "FS-470-HDS-010-SDS-010-SMS-090"
+    "FS-465-HDS-010-SDS-010-SMS-010"
   ];
 
   validatedContract =
@@ -33,7 +34,7 @@ let
     then
       contract
     else
-      throw "FS-470-HDS-010-SDS-010-SMS-090: renderer rejected an invalid access RA path-MTU contract";
+      throw "FS-465-HDS-010-SDS-010-SMS-020 / FS-470-HDS-010-SDS-010-SMS-090: renderer rejected an invalid access RA path-MTU contract";
 
   validatedDiagnostic =
     if diagnostic == null then

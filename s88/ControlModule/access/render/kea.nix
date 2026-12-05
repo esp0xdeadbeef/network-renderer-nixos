@@ -91,13 +91,13 @@ let
       && raw.value >= 1280
       && raw.value <= 65535
       && (raw.source or null) == "inventory-overlay"
-      && (raw.sourceService or null) == "wireguard"
+      && builtins.elem (raw.sourceService or null) [ "wireguard" "nebula" ]
       && builtins.isList (raw.sourceOverlays or null)
       && raw.sourceOverlays != [ ]
     then
       raw
     else
-      throw "FS-470-HDS-010-SDS-010-SMS-090: renderer rejected an invalid DHCPv4 interface-MTU contract";
+      throw "FS-465-HDS-010-SDS-010-SMS-020 / FS-470-HDS-010-SDS-010-SMS-090: renderer rejected an invalid DHCPv4 interface-MTU contract";
 
   configJson = builtins.toJSON {
     Dhcp4 = {
