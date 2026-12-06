@@ -141,10 +141,6 @@
                 inherit lib config;
                 vmNicHandled = vmNicRender.handled;
               };
-          modelContractDiagnostics = import ./s88/ControlModule/render/model-contract-diagnostics.nix {
-            inherit lib hostName;
-            controlPlane = effectiveCpm;
-          };
 
           mgmtHost =
             if effectiveCpm != null && effectiveCpm ? deploymentHosts then
@@ -318,11 +314,11 @@
             dnsValidationAuthorityConfig
           ];
 
+          # `vm-nics.nix` reports an unrenderable binding as a hard failure, not
+          # a warning, so there is no warnings attribute to collect here.
           warnings =
             hostManagementRender.warnings
-            ++ vmNicRender.warnings
-            ++ hostCompatibilityDiagnostics.warnings
-            ++ modelContractDiagnostics.warnings;
+            ++ hostCompatibilityDiagnostics.warnings;
 
           assertions =
             let
