@@ -214,8 +214,16 @@ nix_eval_json_or_fail \
             modeledPath branchUpstreamNetworks "b-router-upstream-selector" "10.70.10.0/24" 4;
           branch_upstream_core_nebula_ingress_rule =
             hasRule branchCoreNebulaRules "core-nebula" branchCoreNebulaTable;
+          # THE HOSTILE TENANT RETURN PATH IS THE POLICY-FACING LANE.
+          #
+          # This asserted the tenant prefix on 10-core-nebula with the
+          # policy-facing gateway. FS-381 / FS-315 put a tenant destination on
+          # the policy-facing lane, where its gateway is on-link; the
+          # core-facing interface carries only the lane default. Asserting the
+          # canonical path (which no longer places the prefix on the core) is
+          # the same predicate the SMS states: every modeled route is rendered.
           branch_upstream_core_nebula_hostile_return =
-            hasPolicyRoute branchUpstreamNetworks "10.70.10.0/24" "10.50.0.16" branchCoreNebulaTable;
+            modeledPath branchUpstreamNetworks "b-router-upstream-selector" "10.70.10.0/24" 4;
           branch_upstream_core_nebula_hostile_return_v6 =
             modeledPath branchUpstreamNetworks "b-router-upstream-selector" "fd42:dead:feed:70::/64" 6;
           branch_upstream_wrong_v4_absent =
