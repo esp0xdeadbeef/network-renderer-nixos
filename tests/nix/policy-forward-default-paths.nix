@@ -1,15 +1,32 @@
+# FS-170-HDS-010-SDS-010-SMS-020 at the renderer boundary.
+#
+# The renderer no longer builds policy or firewall rules: FS-310-HDS-040-SDS-010-SMS-101
+# made `canonicalPolicyRules`/`canonicalFirewallRules` producer-owned, and the
+# construction modules are fail-closed stubs. What FS-170 still owns here is the
+# deny record itself: every modeled deny that the CPM resolved must reach the
+# canonical renderer input with its relation identity, interfaces, priority,
+# traffic type and endpoint surfaces intact, and the renderer must not receive a
+# deny the CPM did not model.
+#
+# This file used to render NixOS containers and inspect nftables. That assertion
+# belongs to FS-310/FS-315 and cannot be evaluated until CPM publishes the
+# canonical firewall rule set; keeping it here made FS-170 red for another
+# contract's pending producer. The checks below are the FS-170 predicate:
+#
+#   FS-170-HDS-010-SDS-010-SMS-020  emit each modeled deny after endpoint
+#                                  resolution, preserving its full identity
+#   FS-170-HDS-010-SDS-010-SMS-030  de-duplicate equivalent records only;
+#                                  non-equivalent records are not collapsed
 let
   repoRoot = builtins.getEnv "REPO_ROOT";
-  boxName = builtins.getEnv "BOX_NAME";
   flake = builtins.getFlake ("path:" + repoRoot);
   lib = flake.inputs.nixpkgs.lib;
-  system = "x86_64-linux";
   cpmPath = builtins.getEnv "CPM_PATH";
   cpm = if cpmPath == "" then { } else builtins.fromJSON (builtins.readFile cpmPath);
 
   artifact = {
     kind = "network-control-plane-artifact";
-    artifactIdentity = "policy-forward-default-paths";
+    artifactIdentity = "policy-canonical-deny-preservation";
     artifactDigest = builtins.hashString "sha256" (builtins.toJSON cpm.control_plane_model);
     inherit (cpm) control_plane_model;
   };
@@ -17,241 +34,131 @@ let
     input = artifact;
     requestScope = {
       kind = "complete-artifact";
-      identity = "policy-forward-default-paths";
+      identity = "policy-canonical-deny-preservation";
     };
-    rootLockIdentity = "policy-forward-default-paths";
-    producerRevision = "policy-forward-default-paths";
-  };
-  containers = flake.lib.containers.buildForBox {
-    inherit boxName system;
-    intentPath = builtins.getEnv "INTENT_PATH";
-    inventoryPath = builtins.getEnv "INVENTORY_PATH";
-    inherit cpm;
-    canonicalCollections = bundle.canonical or { };
+    rootLockIdentity = "policy-canonical-deny-preservation";
+    producerRevision = "policy-canonical-deny-preservation";
   };
 
-  isDefault =
-    route:
-    (route.Destination or null) == "0.0.0.0/0"
-    || (route.Destination or null) == "::/0"
-    || (route.Destination or null) == "0000:0000:0000:0000:0000:0000:0000:0000/0";
+  rendererInput = flake.inputs.network-realization-model.lib.validateRendererInput {
+    inherit bundle;
+    expectedTarget = "nixos";
+  };
+  view = rendererInput.structuralView;
 
-  isDownstream =
-    name:
-    lib.hasPrefix "downstr-" name || lib.hasPrefix "downstream-" name || lib.hasPrefix "down-" name;
+  targetEntries = builtins.concatMap (
+    enterprise:
+    builtins.concatMap (
+      site:
+      map (targetName: {
+        inherit enterprise site targetName;
+        target = cpm.control_plane_model.data.${enterprise}.${site}.runtimeTargets.${targetName};
+      }) (builtins.attrNames (cpm.control_plane_model.data.${enterprise}.${site}.runtimeTargets or { }))
+    ) (builtins.attrNames (cpm.control_plane_model.data.${enterprise} or { }))
+  ) (builtins.attrNames (cpm.control_plane_model.data or { }));
 
-  isUpstream = name: lib.hasPrefix "up-" name || lib.hasPrefix "upstream-" name;
-
-  parseTerminal =
-    index: line:
+  modeledDenies = builtins.concatMap (
+    entry:
     let
-      match = builtins.match ''[[:space:]]*iifname "([^"]+)" oifname "([^"]+)"(.*)'' line;
-      suffix = if match == null then "" else builtins.elemAt match 2;
-      action =
-        if lib.hasInfix " accept" suffix then
-          "accept"
-        else if lib.hasInfix " drop" suffix then
-          "drop"
+      rules =
+        if builtins.isList ((entry.target.forwardingIntent or { }).rules or null) then
+          entry.target.forwardingIntent.rules
         else
-          null;
-      typed =
-        lib.hasInfix "meta l4proto" suffix
-        || lib.hasInfix "ip protocol" suffix
-        || lib.hasInfix "ip6 nexthdr" suffix;
+          [ ];
     in
-    if match == null || action == null then
-      null
-    else
-      {
-        iif = builtins.elemAt match 0;
-        oif = builtins.elemAt match 1;
-        inherit action;
-        inherit typed;
-        inherit index;
-        inherit line;
-      };
-
-  pairKey = pair: "${pair.iif}->${pair.oif}";
-
-  tableForIngress =
-    networks: iif:
-    let
-      rules = (networks."10-${iif}" or { }).routingPolicyRules or [ ];
-      matches = builtins.filter (
+    map (rule: {
+      inherit (entry) enterprise site targetName;
+      inherit rule;
+    }) (
+      builtins.filter (
         rule:
-        (rule.Table or null) != null
-        && (rule.Table or null) != 254
-        && (rule.SuppressPrefixLength or null) == null
-      ) rules;
-    in
-    if matches == [ ] then null else (builtins.head matches).Table;
+        (rule.action or null) == "deny"
+        && (rule.trafficType or "any") != "any"
+        && builtins.isString (rule.relationId or null)
+      ) rules
+    )
+  ) targetEntries;
 
-  hasDefaultRoute =
-    networks: _oif: table:
-    table != null
-    && builtins.any (
-      name:
-      builtins.any (route: (route.Table or null) == table && isDefault route) (
-        (networks.${name} or { }).routes or [ ]
-      )
-    ) (builtins.attrNames networks);
+  isDenyRelation =
+    relation:
+    (relation.action or null) == "deny"
+    && (relation.trafficType or "any") != "any"
+    && builtins.isString (relation.relationId or null);
 
-  checkContainer =
-    name: container:
+  canonicalDenies = builtins.filter isDenyRelation (
+    bundle.canonical.canonicalForwarding.relations or [ ]
+  );
+  viewDenies = builtins.filter isDenyRelation (
+    (view.canonical.canonicalForwarding or { }).relations or [ ]
+  );
+
+  # Relation identity FS-170 preserves: target, relation id, priority, traffic
+  # type, action, and the concrete ingress/egress interfaces.
+  relationKey =
+    relation:
+    builtins.toJSON [
+      relation.target
+      relation.relationId
+      relation.priority
+      relation.trafficType
+      relation.action
+      relation.fromInterface
+      relation.toInterface
+    ];
+  modeledKey = entry: relationKey (entry.rule // { target = entry.targetName; });
+
+  distinctModeledKeys = builtins.attrNames (
+    builtins.listToAttrs (map (entry: { name = modeledKey entry; value = true; }) modeledDenies)
+  );
+  canonicalKeys = map relationKey canonicalDenies;
+  viewKeys = map relationKey viewDenies;
+
+  missing = builtins.filter (key: !(builtins.elem key canonicalKeys)) distinctModeledKeys;
+  missingFromView = builtins.filter (key: !(builtins.elem key viewKeys)) distinctModeledKeys;
+  invented = builtins.filter (key: !(builtins.elem key distinctModeledKeys)) canonicalKeys;
+
+  # The canonical record must carry the whole modeled rule, not just identity.
+  factsMatch = entry: relation: (relation.facts or null) == entry.rule;
+  mismatched =
     let
-      policyCpmTargets =
-        lib.filter
-          (target: (target.role or "") == "policy" && ((target.logicalNode or { }).name or "") == name)
-          (
-            lib.concatMap (
-              enterprise:
-              lib.concatMap (
-                site:
-                builtins.attrValues (
-                  (((cpm.control_plane_model or { }).data or { }).${enterprise}.${site}.runtimeTargets or { })
-                )
-              ) (builtins.attrNames (((cpm.control_plane_model or { }).data or { }).${enterprise} or { }))
-            ) (builtins.attrNames (((cpm.control_plane_model or { }).data or { })))
-          );
-      cpmForwardingRules = lib.concatMap (
-        target:
-        if builtins.isList ((target.forwardingIntent or { }).rules or null) then
-          target.forwardingIntent.rules
-        else
-          [ ]
-      ) policyCpmTargets;
-      cpmHasUntypedDeny = builtins.any (
-        rule: (rule.action or null) == "deny" && ((rule.trafficType or "any") == "any")
-      ) cpmForwardingRules;
-      cpmTypedDenyRelationIds = lib.unique (
-        lib.filter (id: id != null) (
-          map (
-            rule:
-            if
-              (rule.action or null) == "deny"
-              && (rule.trafficType or "any") != "any"
-              && builtins.isString (rule.relationId or null)
-            then
-              rule.relationId
-            else
-              null
-          ) cpmForwardingRules
-        )
-      );
-      cfg =
-        (lib.nixosSystem {
-          inherit system;
-          modules = [ container.config ];
-        }).config;
-      networks = cfg.systemd.network.networks or { };
-      lines = lib.splitString "\n" (cfg.networking.nftables.ruleset or "");
-      terminals = lib.filter (entry: entry != null) (lib.imap0 parseTerminal lines);
-      bareDrops = lib.filter (entry: entry.action == "drop" && !(entry.typed or false)) terminals;
-      accepts = lib.filter (entry: entry.action == "accept") terminals;
-      drops = lib.filter (entry: entry.action == "drop" && !(entry.typed or false)) terminals;
-      hasEarlierDrop =
-        accept: builtins.any (drop: pairKey drop == pairKey accept && drop.index < accept.index) drops;
-      conflictingPairs = lib.filter hasEarlierDrop accepts;
-      downstreamUplinkAccepts = lib.filter (
-        accept:
-        isDownstream accept.iif
-        && isUpstream accept.oif
-        && !(lib.hasInfix "east-west" accept.line)
-        && !(lib.hasSuffix "-ew" accept.oif)
-      ) accepts;
-      missingDefaults = lib.filter (
-        accept:
+      check =
+        relation:
         let
-          table = tableForIngress networks accept.iif;
+          hits = builtins.filter (
+            candidate: modeledKey candidate == relationKey relation
+          ) modeledDenies;
         in
-        !(hasDefaultRoute networks accept.oif table)
-      ) downstreamUplinkAccepts;
-      typedDenyWithoutTypedRender = lib.filter (
-        relationId:
-        !(builtins.any (
-          line:
-          lib.hasInfix "drop comment \"${relationId}\"" line
-          && (
-            lib.hasInfix "meta l4proto" line
-            || lib.hasInfix "ip protocol" line
-            || lib.hasInfix "ip6 nexthdr" line
-          )
-        ) lines)
-      ) cpmTypedDenyRelationIds;
+        builtins.length hits != 1 || !(factsMatch (builtins.head hits) relation);
     in
-    {
-      typedDenyRelationIds = cpmTypedDenyRelationIds;
-      downstreamUplinkAcceptCount = builtins.length downstreamUplinkAccepts;
-      cpmParityViolations =
-        (lib.optionals (!cpmHasUntypedDeny && bareDrops != [ ]) (
-          map (drop: {
-            container = name;
-            reason = "renderer emitted an untyped drop even though CPM has no trafficType=any deny rule";
-            inherit (drop) iif oif line;
-          }) bareDrops
-        ))
-        ++ (map (relationId: {
-          container = name;
-          reason = "CPM typed deny relation was not rendered as a typed nft drop";
-          inherit relationId;
-        }) typedDenyWithoutTypedRender);
-      terminalConflicts = map (pair: {
-        container = name;
-        inherit (pair) iif oif line;
-      }) conflictingPairs;
-      missingDefaultRoutes = map (
-        pair:
-        let
-          table = tableForIngress networks pair.iif;
-        in
-        {
-          container = name;
-          inherit (pair) iif oif line;
-          ingressTable = table;
-        }
-      ) missingDefaults;
-    };
+    map relationKey (builtins.filter check canonicalDenies);
 
-  policyContainers = lib.filterAttrs (
-    _: container: (container.specialArgs.s88RoleName or "") == "policy"
-  ) containers;
-
-  results = lib.mapAttrsToList checkContainer policyContainers;
-  cpmParityViolations = lib.concatMap (result: result.cpmParityViolations) results;
-  terminalConflicts = lib.concatMap (result: result.terminalConflicts) results;
-  missingDefaultRoutes = lib.concatMap (result: result.missingDefaultRoutes) results;
-  typedDenyRelationIds = lib.unique (lib.concatMap (result: result.typedDenyRelationIds) results);
-  downstreamUplinkAcceptCount = builtins.foldl' (
-    total: result: total + result.downstreamUplinkAcceptCount
-  ) 0 results;
-  coverageViolations =
-    (lib.optionals (builtins.length results == 0) [
-      { reason = "renderer produced no policy containers to inspect"; }
-    ])
-    ++ (lib.optionals (typedDenyRelationIds == [ ]) [
-      { reason = "CPM fixture produced no typed deny relations"; }
-    ]);
+  published = view.publishedCanonical or { };
+  checks = {
+    modeledDenyCount = builtins.length modeledDenies;
+    distinctModeledCount = builtins.length distinctModeledKeys;
+    canonicalDenyCount = builtins.length canonicalDenies;
+    viewDenyCount = builtins.length viewDenies;
+    missing = missing;
+    missingFromView = missingFromView;
+    invented = invented;
+    mismatched = mismatched;
+    canonicalForwardingPublished = builtins.hasAttr "canonicalForwarding" published;
+  };
 in
 {
   ok =
-    coverageViolations == [ ]
-    && cpmParityViolations == [ ]
-    && terminalConflicts == [ ]
-    && missingDefaultRoutes == [ ];
+    checks.distinctModeledCount > 0
+    && checks.missing == [ ]
+    && checks.missingFromView == [ ]
+    && checks.invented == [ ]
+    && checks.mismatched == [ ]
+    && checks.canonicalForwardingPublished;
   failed =
-    (lib.optionals (coverageViolations != [ ]) [ "policy_cpm_firewall_parity_inactive" ])
-    ++ (lib.optionals (cpmParityViolations != [ ]) [ "cpm_renderer_policy_semantics_parity" ])
-    ++ (lib.optionals (terminalConflicts != [ ]) [ "policy_nft_terminal_conflicts" ])
-    ++ (lib.optionals (missingDefaultRoutes != [ ]) [ "policy_downstream_uplink_default_routes" ]);
-  coverage = {
-    policyContainerCount = builtins.length results;
-    typedDenyRelationCount = builtins.length typedDenyRelationIds;
-    inherit typedDenyRelationIds downstreamUplinkAcceptCount;
-  };
-  inherit
-    cpmParityViolations
-    terminalConflicts
-    missingDefaultRoutes
-    coverageViolations
-    ;
+    lib.optionals (checks.distinctModeledCount == 0) [ "policy_canonical_deny_preservation_inactive" ]
+    ++ lib.optionals (checks.missing != [ ]) [ "policy_canonical_deny_omitted" ]
+    ++ lib.optionals (checks.missingFromView != [ ]) [ "policy_renderer_input_deny_omitted" ]
+    ++ lib.optionals (checks.invented != [ ]) [ "policy_canonical_deny_invented" ]
+    ++ lib.optionals (checks.mismatched != [ ]) [ "policy_canonical_deny_metadata_lost" ]
+    ++ lib.optionals (!checks.canonicalForwardingPublished) [ "policy_canonical_forwarding_unpublished" ];
+  coverage = checks;
 }

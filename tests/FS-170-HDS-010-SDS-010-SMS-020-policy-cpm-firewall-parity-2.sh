@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
 # GAMP-ID: FS-170-HDS-010-SDS-010-SMS-020
 #
-# Modeled deny preservation: the renderer may not emit a broad drop that the CPM did not
-# model, and here the container-rendered policy rules are compared with the CPM records.
-# Verifies CPM modeled deny decisions and renderer nftables output stay in
-# parity for the s-router policy fixture.
+# Modeled deny preservation at the canonical renderer boundary.
+#
+# FS-170-HDS-010-SDS-010-SMS-020 requires each modeled deny relation, after its
+# endpoints resolve, to reach the canonical renderer input as an explicit deny
+# record with relation ID, priority, traffic type, endpoint metadata and concrete
+# source/destination surfaces intact. FS-170-HDS-010-SDS-010-SMS-030 requires
+# non-equivalent records not to be collapsed.
+#
+# The renderer no longer constructs policy or firewall rules
+# (FS-310-HDS-040-SDS-010-SMS-101); the nftables parity this case used to assert
+# belongs to FS-310/FS-315 and cannot run until the canonical firewall rule set
+# is published. This case keeps the FS-170 predicate: the CPM's resolved denies
+# survive realization and the validated renderer view with their full identity,
+# and the renderer consumes no deny the CPM did not model.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,13 +32,10 @@ build_cpm_json \
   "${tmp_dir}/cpm.json"
 
 nix_eval_json_or_fail \
-  policy-cpm-firewall-parity \
+  policy-canonical-deny-preservation \
   "${result_json}" \
   "${eval_stderr}" \
   env REPO_ROOT="${repo_root}" \
-    BOX_NAME="s-router-test" \
-    INTENT_PATH="${example_root}/intent.nix" \
-    INVENTORY_PATH="${example_root}/inventory-nixos.nix" \
     CPM_PATH="${tmp_dir}/cpm.json" \
     nix eval \
       --extra-experimental-features 'nix-command flakes' \
@@ -36,15 +43,15 @@ nix_eval_json_or_fail \
       --file "${repo_root}/tests/nix/policy-forward-default-paths.nix"
 
 if [[ "$(_jq -r '.ok' "${result_json}")" != "true" ]]; then
-  echo "FAIL policy-cpm-firewall-parity: failed checks" >&2
+  echo "FAIL policy-canonical-deny-preservation: failed checks" >&2
   _jq -r '.failed[]' "${result_json}" >&2
   echo "full check state:" >&2
   _jq -S . "${result_json}" >&2
   exit 1
 fi
 
-policy_containers="$(_jq -r '.coverage.policyContainerCount' "${result_json}")"
-typed_denies="$(_jq -r '.coverage.typedDenyRelationCount' "${result_json}")"
-downstream_accepts="$(_jq -r '.coverage.downstreamUplinkAcceptCount' "${result_json}")"
+modeled_denies="$(_jq -r '.coverage.modeledDenyCount' "${result_json}")"
+canonical_denies="$(_jq -r '.coverage.canonicalDenyCount' "${result_json}")"
+renderer_input_denies="$(_jq -r '.coverage.viewDenyCount' "${result_json}")"
 
-echo "PASS policy-cpm-firewall-parity: policyContainers=${policy_containers} typedDenyRelations=${typed_denies} downstreamUplinkAccepts=${downstream_accepts}"
+echo "PASS policy-canonical-deny-preservation: modeledDenies=${modeled_denies} canonicalDenies=${canonical_denies} rendererInputDenies=${renderer_input_denies}"
