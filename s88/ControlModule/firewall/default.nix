@@ -124,14 +124,28 @@ let
       || builtins.length (builtins.filter builtins.isString lanIfs) > 0
     );
 
+  # THE COLLECTION IS PER TARGET, so it arrives already sliced. A slice states the
+  # model's own pair records; this file hands them to the emitter, which spells
+  # them as nft text. `inputRules`/`forwardRules`/`outputRules` stay accepted for a
+  # producer that states ready-made text, and are additive to the pairs.
   ruleModelOrRuleset =
     if canonicalFirewallRules != null then
       {
+        inherit (canonicalFirewallRules)
+          forwardPairs
+          inputPairs
+          runtimeAddressSets
+          ;
+        # The emitter names the masquerade surfaces `natInterfaces` for IPv4 and
+        # `nat6Interfaces` for IPv6, so the model's per-family fields are mapped
+        # here rather than renamed in the producer.
+        natInterfaces = canonicalFirewallRules.natInterfaces4 or [ ];
+        nat4SourcePrefixes = canonicalFirewallRules.nat4SourcePrefixes or [ ];
+        nat6Interfaces = canonicalFirewallRules.nat6Interfaces or [ ];
+        nat6SourcePrefixes = canonicalFirewallRules.nat6SourcePrefixes or [ ];
         inputRules = canonicalFirewallRules.inputRules or [ ];
         forwardRules = canonicalFirewallRules.forwardRules or [ ];
         outputRules = canonicalFirewallRules.outputRules or [ ];
-        natRules = canonicalFirewallRules.natRules or [ ];
-        runtimeAddressSets = canonicalFirewallRules.runtimeAddressSets or { };
       }
     else if hasFirewallIntent then
       throw "FS-310-HDS-010-SDS-010-SMS-110: the bundle publishes no 'canonicalFirewallRules' for this target; the renderer will not build firewall policy (use the canonical collection from network-control-plane-model; network-realization-schema b041584)"

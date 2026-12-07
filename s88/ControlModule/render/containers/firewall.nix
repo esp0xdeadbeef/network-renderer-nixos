@@ -5,6 +5,10 @@
   source ? { },
   uplinks ? { },
   canonicalSites ? { },
+  # FS-310-HDS-010-SDS-010-SMS-110: this target slice of the published firewall
+  # rule set, in the model vocabulary. `null` means the producer published none,
+  # which the firewall module reports if the target needs one.
+  canonicalFirewallRules ? null,
   renderedModel,
 }:
 
@@ -207,6 +211,12 @@ if cpm == null then
 else
   mkFirewallArg (firewall {
     inherit cpm source uplinks;
+    canonicalCollections = {
+      inherit canonicalSites;
+    }
+    // (
+      if canonicalFirewallRules == null then { } else { inherit canonicalFirewallRules; }
+    );
     inherit interfaceView endpointMap;
     communication = communication;
     forwardingIntent = routeForwardingIntent;

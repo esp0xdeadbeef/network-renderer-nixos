@@ -11,6 +11,10 @@
   # building rules -- policy is the model's, not the renderer's.
   canonicalPolicyRules ? [ ],
 
+  # FS-310-HDS-010-SDS-010-SMS-110: the published firewall rule set, sliced per
+  # target below exactly as the policy plan is.
+  canonicalFirewallRules ? [ ],
+
   canonicalRuntimeTargets ? { },
   pkgs ? null,
   repoPath,
@@ -55,6 +59,28 @@ let
         canonicalSites
         ;
       uplinks = inputs.uplinks;
+      # THE TARGET OWN SLICE: a filter over a published collection, the same
+      # operation `canonicalRoutes` gets. An absent slice stays `null`, and the
+      # firewall module fails closed on it when the target needs one.
+      canonicalFirewallRules =
+        let
+          runtimeTargetName =
+            if
+              builtins.isAttrs (renderedModel.runtimeTarget or null)
+              && builtins.isString (renderedModel.runtimeTarget.target or null)
+            then
+              renderedModel.runtimeTarget.target
+            else
+              null;
+          mine =
+            if runtimeTargetName == null then
+              [ ]
+            else
+              builtins.filter (
+                entry: builtins.isAttrs entry && (entry.target or null) == runtimeTargetName
+              ) canonicalFirewallRules;
+        in
+        if mine == [ ] then null else builtins.head mine;
     };
 
   alarmModelForRenderedModel =
@@ -162,7 +188,7 @@ let
           ;
         uplinks = inputs.uplinks;
         wanUplinkName = inputs.wanUplinkName;
-        inherit canonicalRoutes canonicalForwarding canonicalPolicyRules;
+        inherit canonicalRoutes canonicalForwarding canonicalPolicyRules canonicalFirewallRules;
       }
     );
 

@@ -4,6 +4,7 @@
   canonicalRoutes ? [ ],
   canonicalForwarding ? { },
   canonicalPolicyRules ? [ ],
+  canonicalFirewallRules ? [ ],
   deploymentHostName,
   containerName,
   renderedModel,
@@ -167,6 +168,7 @@ let
       canonicalRoutes
       canonicalForwarding
       canonicalPolicyRules
+      canonicalFirewallRules
       ;
   };
 

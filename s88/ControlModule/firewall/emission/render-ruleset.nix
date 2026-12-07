@@ -6,6 +6,7 @@
   outputPolicy ? "drop",
   forwardPolicy ? "drop",
   forwardPairs ? [ ],
+  inputPairs ? [ ],
   forwardRules ? [ ],
   inputRules ? [ ],
   outputRules ? [ ],
@@ -19,6 +20,10 @@
   natPostroutingRules6 ? [ ],
   clampMssInterfaces ? [ ],
   clampMssMtuByName ? { },
+  # FS-310-HDS-010-SDS-010-SMS-110: a rule whose address is learned at runtime
+  # names a set here instead of carrying an address. Accepted so a producer can
+  # state the deferral without the renderer inventing an address.
+  runtimeAddressSets ? { },
 
   emit ? "ruleset",
 }:
@@ -417,7 +422,17 @@ let
   taggedMangle = ruleTag.assignChain "mangle" mangleEntries;
 
   taggedForward = ruleTag.assignChain "fw-fwd" (forwardPreamble ++ forwardEntries);
-  taggedInput = ruleTag.assignChain "fw-in" (inputPreamble ++ rawRuleEntries "in-raw" inputRules);
+  # A PAIR IS SPELLED ONCE, WHEREVER IT LANDS.
+  #
+  # `forwardPairs` and `inputPairs` are the same record: the model states the
+  # ingress, the action, the matches and the source scope, and this file decides
+  # only which chain the traffic is checked in -- told by the pair carrying (or not
+  # carrying) an egress interface.
+  taggedInput = ruleTag.assignChain "fw-in" (
+    inputPreamble
+    ++ (lib.concatMap renderPairRules inputPairs)
+    ++ rawRuleEntries "in-raw" inputRules
+  );
   taggedOutput = ruleTag.assignChain "fw-out" (
     outputPreamble ++ rawRuleEntries "out-raw" outputRules
   );

@@ -57,6 +57,18 @@ let
           canonicalCollections.canonicalPolicyRules
         else
           [ ];
+
+      # FS-310-HDS-010-SDS-010-SMS-110: the firewall rule set, per target. Not in
+      # `requiredCollections`, because a target with no firewall intent has no
+      # entry, and the module that needs one reports its absence.
+      canonicalFirewallRules =
+        if
+          canonicalCollections ? canonicalFirewallRules
+          && builtins.isList canonicalCollections.canonicalFirewallRules
+        then
+          canonicalCollections.canonicalFirewallRules
+        else
+          [ ];
     }
   );
 in
