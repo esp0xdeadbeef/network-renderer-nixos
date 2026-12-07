@@ -5,6 +5,12 @@
 
   canonicalSites ? { },
 
+  # FS-310-HDS-040-SDS-010-SMS-101: the ordered policy rule plan the producer
+  # publishes. Projected per target below and handed to the policy-routing
+  # module, which maps it one-to-one into `[RoutingPolicyRule]` instead of
+  # building rules -- policy is the model's, not the renderer's.
+  canonicalPolicyRules ? [ ],
+
   canonicalRuntimeTargets ? { },
   pkgs ? null,
   repoPath,
@@ -156,7 +162,7 @@ let
           ;
         uplinks = inputs.uplinks;
         wanUplinkName = inputs.wanUplinkName;
-        inherit canonicalRoutes canonicalForwarding;
+        inherit canonicalRoutes canonicalForwarding canonicalPolicyRules;
       }
     );
 

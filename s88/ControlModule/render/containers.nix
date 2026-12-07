@@ -44,6 +44,19 @@ let
       canonicalForwarding = canonicalCollection "canonicalForwarding" { };
 
       canonicalRuntimeTargets = canonicalCollection "canonicalRuntimeTargets" { };
+
+      # FS-310-HDS-040-SDS-010-SMS-101: the ordered policy rule plan. NOT in
+      # `requiredCollections`: a `wan -> lan` bundle publishes policy scope for
+      # nothing, so demanding the collection there would fail a legal bundle.
+      # The renderer's policy-routing module decides, per target, whether a plan
+      # is owed -- it throws when the target carries policy scope and this is
+      # empty. `[ ]` here is "the producer published none", which is exactly the
+      # fact that throw reports.
+      canonicalPolicyRules =
+        if canonicalCollections ? canonicalPolicyRules && canonicalCollections.canonicalPolicyRules != null then
+          canonicalCollections.canonicalPolicyRules
+        else
+          [ ];
     }
   );
 in

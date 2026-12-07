@@ -4,6 +4,7 @@
 
   canonicalRoutes ? [ ],
   canonicalForwarding ? { },
+  canonicalPolicyRules ? [ ],
 
   canonicalSites ? { },
   uplinks,
@@ -166,11 +167,24 @@ let
     inherit canonicalRoutingAuthoritative;
     inherit
       lib
-      containerModel
       util
       forwardingIntent
       firewallRuleset
       ;
+    # THE POLICY PLAN IS THE MODEL'S, SO THE RENDERER ONLY SELECTS THE TARGET'S
+    # SLICE OF IT -- a filter over a published collection, the same operation
+    # `canonicalRoutes` gets three lines below. It is deliberately NOT a
+    # reconstruction: an absent slice stays absent, and the module fails closed
+    # (FS-310-HDS-040-SDS-010-SMS-101) when the target carries policy scope.
+    containerModel = containerModel // {
+      canonicalPolicyRules =
+        if canonicalPolicyRules == [ ] then
+          null
+        else
+          builtins.filter (
+            rule: selfRuntimeTarget != null && (rule.target or null) == selfRuntimeTarget
+          ) canonicalPolicyRules;
+    };
     inherit (interfaceView)
       interfaces
       interfaceNames

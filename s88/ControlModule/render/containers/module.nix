@@ -4,6 +4,9 @@
   renderedModel,
   canonicalRoutes ? [ ],
   canonicalForwarding ? { },
+  # FS-310-HDS-040-SDS-010-SMS-101: the produced policy plan, sliced per target
+  # in container-networks.nix and mapped, never rebuilt.
+  canonicalPolicyRules ? [ ],
   firewallArg,
   alarmModel,
   uplinks,
@@ -34,6 +37,7 @@ let
       wanUplinkName
       canonicalRoutes
       canonicalForwarding
+      canonicalPolicyRules
       ;
     containerModel = renderedModel;
     forwardingIntent =

@@ -3,6 +3,7 @@
   debugEnabled ? false,
   canonicalRoutes ? [ ],
   canonicalForwarding ? { },
+  canonicalPolicyRules ? [ ],
   deploymentHostName,
   containerName,
   renderedModel,
@@ -165,6 +166,7 @@ let
       wanUplinkName
       canonicalRoutes
       canonicalForwarding
+      canonicalPolicyRules
       ;
   };
 

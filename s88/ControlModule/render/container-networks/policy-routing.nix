@@ -4,6 +4,23 @@
   interfaces,
   interfaceNames,
   renderedInterfaceNames,
+  # THE KEY THE RENDERER INSTALLS A RULE SET AGAINST IS THE MODELLED INTERFACE,
+  # NOT THE SYSTEM NAME.
+  #
+  # `iif` on a published rule is the name the rule names as its ingress, i.e. the
+  # realized interface name networkd's `IncomingInterface=` takes (`access-vlan2`,
+  # `lan2`). The consumers of `policyRoutingByInterface.rules` look the set up by
+  # modelled interface key (`p2p-access-vlan2-downstream-selector`,
+  # `tenant-vlan2`) and compare each rule's `IncomingInterface` against the
+  # realized name. One lookup cannot serve both, so the split is explicit here:
+  # the map is keyed by the modelled interface `iif` resolves to, and the value
+  # keeps the realized name in `IncomingInterface`.
+  #
+  # Resolving through `interfaceKeyForRenderedName` (rather than a local
+  # inversion) is deliberate: it answers null on an ambiguous match instead of
+  # picking by attribute order, so a logical name that collides with another
+  # interface's realized name is a producer defect we report, not a fact we guess.
+  interfaceKeyForRenderedName,
   ...
 }:
 
@@ -90,15 +107,20 @@ let
     acc: rule:
     let
       iif = rule.iif or null;
+      modelKey = if builtins.isString iif && iif != "" then interfaceKeyForRenderedName iif else null;
     in
     if !(builtins.isAttrs rule) || !(builtins.isInt (rule.priority or null)) || !(builtins.isInt (rule.table or null)) then
       throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' must state an integer priority and table (got ${builtins.toJSON rule})"
     else if !(builtins.isString iif) || iif == "" then
       throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' states no ingress interface (iif); the renderer will not choose one (got ${builtins.toJSON rule})"
+    else if modelKey == null then
+      # A rule whose `iif` names no realized interface is a producer defect, not
+      # something to rename here -- the same closed answer the route slice gives.
+      throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' names ingress '${iif}', which resolves to no modelled interface of this target (realized names: ${builtins.concatStringsSep ", " (lib.unique (builtins.attrValues renderedInterfaceNames))}); the renderer will not attach a rule set to an interface it cannot identify (got ${builtins.toJSON rule})"
     else
       acc
       // {
-        ${iif} = (acc.${iif} or [ ]) ++ [ (rulesOf rule) ];
+        ${modelKey} = (acc.${modelKey} or [ ]) ++ [ (rulesOf rule) ];
       }
   ) { } validated;
 in
