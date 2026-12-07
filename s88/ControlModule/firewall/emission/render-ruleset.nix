@@ -278,11 +278,20 @@ let
 
       label = if pair ? comment && builtins.isString pair.comment then pair.comment else null;
 
+      # AN INPUT PAIR HAS NO EGRESS INTERFACE.
+      #
+      # The model states exactly the interfaces the traffic crosses. A pair that
+      # terminates on the box (a client reaching its resolver) names only its
+      # ingress, and spelling an `oifname` for it would both fail to render (an
+      # empty interface expression) and, if it did render, check a chain the
+      # traffic is not in.
+      interfacePart =
+        "iifname ${renderIfExpr inIfs}"
+        + lib.optionalString (outIfs != null && outIfs != [ ] && outIfs != "") " oifname ${renderIfExpr outIfs}";
+
       ruleText =
         matchPart:
-        "iifname ${renderIfExpr inIfs} oifname ${renderIfExpr outIfs}${
-          lib.optionalString (matchPart != "") " ${matchPart}"
-        }${connectionStateExpr} ${action}";
+        "${interfacePart}${lib.optionalString (matchPart != "") " ${matchPart}"}${connectionStateExpr} ${action}";
     in
     map (
       matchPart:
