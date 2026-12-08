@@ -667,7 +667,15 @@ if ((issues == 0)); then
   echo "    identity-split           no canonical identity is sliced to recover a field"
   echo ""
   echo "  Name-resolving sites seen in the tree (inventory, not findings):"
-  sed -E 's/^  +//' "${tmp_dir}/inventory" | cut -c1-160 | sed 's/^/    /' | head -40
+  # THE DUMP IS TRUNCATED BY THE READER, NOT BY AN EARLY-EXITING CONSUMER.
+  #
+  # `head -40` closes the pipe after forty lines; once the inventory exceeds the
+  # pipe buffer the upstream `sed` is killed by SIGPIPE, and with `set -o
+  # pipefail` that 141 became the script's exit status -- a PASS reported as a
+  # failure. The inventory sits right around the buffer size, so a few added
+  # lines flipped it. `sed -n '1,40p'` reads its whole input and truncates the
+  # output, so the guard's exit status is its verdict.
+  sed -E 's/^  +//' "${tmp_dir}/inventory" | cut -c1-160 | sed 's/^/    /' | sed -n '1,40p'
   echo ""
 fi
 
