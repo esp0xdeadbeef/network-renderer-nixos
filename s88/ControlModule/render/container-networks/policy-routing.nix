@@ -67,8 +67,13 @@ let
       family = rule.family or null;
     in
     {
-      priority = rule.priority;
-      table = rule.table;
+      # THE OPTION NAMES ARE SYSTEMD'S, NOT THE PLAN'S. The plan states
+      # `priority`/`table` in the model's vocabulary; `[RoutingPolicyRule]`
+      # states `Priority=`/`Table=`. Emitting the model spelling here made
+      # networkd report the entry as `extra fields [priority table]` and the
+      # NixOS option type reject it -- a spelling this file owns, not policy.
+      Priority = rule.priority;
+      Table = rule.table;
       Family =
         if builtins.isInt family then
           (

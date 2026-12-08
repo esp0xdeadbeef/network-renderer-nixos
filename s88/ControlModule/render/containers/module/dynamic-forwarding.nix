@@ -14,6 +14,25 @@ let
       action =
         if (rule.action or null) == "allow" || (rule.action or null) == "accept" then "accept" else "drop";
       deriveTenantPrefix = rule.deriveTenantPrefix or false;
+      # THE BRANCH IS A NIX DECISION, NOT A SHELL ONE.
+      #
+      # Both arms used to sit inside one Nix string, so the interpolations of the
+      # `deriveTenantPrefix` arm were forced for EVERY rule -- including the
+      # static-source rules this module intentionally builds without
+      # `delegatedPrefixLength`/`perTenantPrefixLength`/`slot`, which made the
+      # render fail with `attribute 'delegatedPrefixLength' missing` on
+      # s-router-nixos' nixos-router-upstream. Choosing the arm here reads those
+      # fields only on the rule that states them.
+      prefixSource =
+        if deriveTenantPrefix then
+          ''prefix="$(${pkgs.python3Minimal}/bin/python3 ${./runtime-delegated-prefix.py} \
+            --source "$source_file" \
+            --family 6 \
+            --delegated-prefix-length ${lib.escapeShellArg (toString rule.delegatedPrefixLength)} \
+            --tenant-prefix-length ${lib.escapeShellArg (toString rule.perTenantPrefixLength)} \
+            --slot ${lib.escapeShellArg (toString rule.slot)})"''
+        else
+          ''prefix="$(${pkgs.coreutils}/bin/head -n 1 "$source_file" | ${pkgs.coreutils}/bin/tr -d '[:space:]')"'';
     in
     ''
       set -eu
@@ -27,16 +46,7 @@ let
         exit 0
       fi
 
-      if [ "${if deriveTenantPrefix then "1" else "0"}" = "1" ]; then
-        prefix="$(${pkgs.python3Minimal}/bin/python3 ${./runtime-delegated-prefix.py} \
-          --source "$source_file" \
-          --family 6 \
-          --delegated-prefix-length ${lib.escapeShellArg (toString rule.delegatedPrefixLength)} \
-          --tenant-prefix-length ${lib.escapeShellArg (toString rule.perTenantPrefixLength)} \
-          --slot ${lib.escapeShellArg (toString rule.slot)})"
-      else
-        prefix="$(${pkgs.coreutils}/bin/head -n 1 "$source_file" | ${pkgs.coreutils}/bin/tr -d '[:space:]')"
-      fi
+      ${prefixSource}
       if [ -z "$prefix" ]; then
         exit 0
       fi
