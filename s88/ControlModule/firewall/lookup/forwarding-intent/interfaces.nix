@@ -236,6 +236,29 @@ let
         ]
         ++ (asStringList (iface.interfaceAliases or [ ]))
       );
+      # THE NAMES THAT IDENTIFY THE INTERFACE, AS OPPOSED TO THE ONES THAT RELATE IT.
+      #
+      # `refs` above is deliberately generous: a forwarding pair may name an
+      # interface by a relationship (`connectivity.upstream`, a backing-ref
+      # segment) and an nft interface expression can list every match, so the
+      # loose set is harmless there. A canonical field that states ONE interface
+      # (a firewall pair's `iifname`/`oifname`, a NAT surface, a policy rule's
+      # ingress) is a different question: on the neon core target,
+      # `oifname = "wan"` also matched `ppp0` through its backing-ref name, which
+      # names the uplink the session rides on, not a second identity. Resolution
+      # therefore reads only the names this interface is known by -- the modelled
+      # key and the runtime names the model and the target publish for it -- and
+      # deliberately not the alias list, which carries relationship names too.
+      identityNames = sortedStrings [
+        ifName
+        (actualNameForInterface ifName iface)
+        (iface.renderedIfName or null)
+        (iface.runtimeIfName or null)
+        (iface.interfaceName or null)
+        (iface.containerInterfaceName or null)
+        (iface.hostInterfaceName or null)
+        (iface.realizationPortName or null)
+      ];
     }
   ) (lib.sort builtins.lessThan (builtins.attrNames interfaces));
 
@@ -304,11 +327,34 @@ let
       }); the canonical bundle must name the interfaces it means"
     else
       sortedStrings (lib.concatMap (token: namesForInterfaceToken token) names);
+
+  # A CANONICAL FIELD THAT STATES ONE INTERFACE GETS ONE INTERFACE.
+  #
+  # `resolveInterfaceTokens` answers with a list because a forwarding pair may
+  # legitimately name an interface relationally and the emitter lists every
+  # match. A pair record's `iifname`/`oifname`, a NAT masquerade surface and a
+  # policy rule's `iif` name a single interface, so they resolve through the
+  # identity names only, and zero or several identities is a diagnostic -- the
+  # renderer never chooses one.
+  resolveInterfaceName =
+    token:
+    let
+      matches = lib.unique (
+        map (entry: entry.name) (lib.filter (entry: builtins.elem token entry.identityNames) interfaceEntries)
+      );
+    in
+    if builtins.length matches == 1 then
+      builtins.head matches
+    else
+      throw "FS-310-HDS-010-SDS-010-SMS-120: canonical interface name '${token}' resolves to ${toString (builtins.length matches)} interface(s) of this target (${
+        builtins.concatStringsSep ", " matches
+      }); a canonical field that states one interface must name exactly one, and the renderer will not choose";
 in
 {
   inherit
     interfaceEntries
     resolveInterfaceTokens
+    resolveInterfaceName
     ;
   interfaceNames = sortedStrings (map (entry: entry.name) interfaceEntries);
 }

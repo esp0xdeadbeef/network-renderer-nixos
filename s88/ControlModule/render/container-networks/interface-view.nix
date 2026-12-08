@@ -7,6 +7,8 @@
 let
   inherit (util) sortedAttrNames interfaceNameFor;
 
+  attrsOrEmpty = value: if builtins.isAttrs value then value else { };
+
   interfaceNames = sortedAttrNames interfaces;
 
   renderedInterfaceNames = builtins.listToAttrs (
@@ -16,10 +18,21 @@ let
     }) interfaceNames
   );
 
+  # THE MODEL'S OWN NAME FOR THE INTERFACE IS A LOOKUP KEY TOO.
+  #
+  # `renderedIfName` is the name the MODEL publishes for the interface. It is a
+  # desired runtime name, not necessarily the one the target carries: FS-320
+  # gives the renderer the deterministic valid runtime name when the platform
+  # cannot carry the desired one, so an interface wanting `clients` (a name
+  # radvd's grammar cannot address) is realized as `clie`. A canonical
+  # collection that names an interface in the model's vocabulary -- the policy
+  # plan's `iif` does exactly that -- must still resolve to the modelled
+  # interface it names, so both name spaces are matched here.
   interfaceKeyForRenderedName =
     name:
     let
-      # AN EXACT KEY OR AN EXACT RENDERED NAME, AND EXACTLY ONE OF THEM.
+      # AN EXACT KEY, AN EXACT RENDERED NAME OR AN EXACT MODEL NAME, AND
+      # EXACTLY ONE INTERFACE.
       #
       # The answer was the first match of `ifName == name || rendered == name`.
       # A logical name that equals another interface's rendered name makes both
@@ -29,7 +42,14 @@ let
       # the same closed answer as "no match": FS-310-HDS-010-SDS-010-SMS-120.
       exact = lib.filter (ifName: ifName == name) interfaceNames;
       rendered = lib.filter (ifName: renderedInterfaceNames.${ifName} == name) interfaceNames;
-      matches = lib.unique (exact ++ rendered);
+      modelRendered = lib.filter (
+        ifName:
+        let
+          desiredName = (attrsOrEmpty (interfaces.${ifName} or null)).renderedIfName or null;
+        in
+        builtins.isString desiredName && desiredName == name
+      ) interfaceNames;
+      matches = lib.unique (exact ++ rendered ++ modelRendered);
     in
     if builtins.length matches == 1 then builtins.head matches else null;
 

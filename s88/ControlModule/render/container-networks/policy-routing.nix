@@ -4,17 +4,22 @@
   interfaces,
   interfaceNames,
   renderedInterfaceNames,
-  # THE KEY THE RENDERER INSTALLS A RULE SET AGAINST IS THE MODELLED INTERFACE,
-  # NOT THE SYSTEM NAME.
+  # THE PLAN NAMES ITS INGRESS IN THE MODEL'S NAME SPACE; THIS FILE EMITS THE
+  # NAME THE TARGET REALIZED.
   #
-  # `iif` on a published rule is the name the rule names as its ingress, i.e. the
-  # realized interface name networkd's `IncomingInterface=` takes (`access-vlan2`,
-  # `lan2`). The consumers of `policyRoutingByInterface.rules` look the set up by
-  # modelled interface key (`p2p-access-vlan2-downstream-selector`,
-  # `tenant-vlan2`) and compare each rule's `IncomingInterface` against the
-  # realized name. One lookup cannot serve both, so the split is explicit here:
-  # the map is keyed by the modelled interface `iif` resolves to, and the value
-  # keeps the realized name in `IncomingInterface`.
+  # `iif` on a published rule is the model's name for the ingress interface: the
+  # interface key itself (`tenant-vlan2`) or the name the model publishes for it
+  # (`renderedIfName`, e.g. `access-vlan2`). That name is a DESIRED runtime name,
+  # not necessarily the one the target carries: FS-320 lets this renderer derive
+  # a deterministic valid runtime name when the platform cannot carry the
+  # desired one, and it does -- an interface wanting `clients` (a name radvd's
+  # grammar cannot address) is realized as `clie`. The consumers of
+  # `policyRoutingByInterface.rules` look the set up by modelled interface key
+  # and compare each rule's `IncomingInterface` against the REALIZED name, so the
+  # split is explicit here: the map is keyed by the modelled interface `iif`
+  # resolves to, and the value states the name the interface was created with --
+  # the same translation `forwarding-rules.nix` applies through
+  # `runtimeInterfaceToContainerName`.
   #
   # Resolving through `interfaceKeyForRenderedName` (rather than a local
   # inversion) is deliberate: it answers null on an ambiguous match instead of
@@ -61,8 +66,16 @@ let
 
   targetLabel = containerModel.unitName or containerModel.containerName or "unknown";
 
+  # THE NAME IN `IncomingInterface=` IS THE REALIZED NAME, NOT THE PLAN'S.
+  #
+  # networkd compares `IncomingInterface=` against the kernel name, and every
+  # consumer in `interface-units.nix` compares it against
+  # `renderedInterfaceNames`; emitting the plan's name would install a rule that
+  # matches nothing whenever the target had to realize a different valid name
+  # (FS-320). `modelKey` is the modelled interface the plan's `iif` resolves to,
+  # so its realized name is the one to state.
   rulesOf =
-    rule:
+    { modelKey, rule }:
     let
       family = rule.family or null;
     in
@@ -88,7 +101,7 @@ let
           "both";
     }
     // lib.optionalAttrs (builtins.isString (rule.from or null)) { From = rule.from; }
-    // lib.optionalAttrs (builtins.isString (rule.iif or null)) { IncomingInterface = rule.iif; }
+    // { IncomingInterface = renderedInterfaceNames.${modelKey}; }
     // lib.optionalAttrs (builtins.isBool (rule.invert or null)) { InvertRule = rule.invert; }
     // lib.optionalAttrs (builtins.isInt (rule.suppressPrefixLength or null)) {
       SuppressPrefixLength = rule.suppressPrefixLength;
@@ -108,6 +121,17 @@ let
     else
       plan;
 
+  # Both name spaces, per modelled interface, so a producer defect shows the
+  # names it could have used instead of only the realized ones.
+  nameLineOf =
+    ifName:
+    let
+      iface = if builtins.isAttrs (interfaces.${ifName} or null) then interfaces.${ifName} else { };
+      desiredName = iface.renderedIfName or "-";
+      realizedName = renderedInterfaceNames.${ifName} or "-";
+    in
+    "${ifName} (model '${desiredName}', realizes '${realizedName}')";
+
   rulesByInterface = builtins.foldl' (
     acc: rule:
     let
@@ -119,20 +143,21 @@ let
     else if !(builtins.isString iif) || iif == "" then
       throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' states no ingress interface (iif); the renderer will not choose one (got ${builtins.toJSON rule})"
     else if modelKey == null then
-      # A rule whose `iif` names no realized interface is a producer defect, not
-      # something to rename here -- the same closed answer the route slice gives.
-      throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' names ingress '${iif}', which resolves to no modelled interface of this target (realized names: ${builtins.concatStringsSep ", " (lib.unique (builtins.attrValues renderedInterfaceNames))}); the renderer will not attach a rule set to an interface it cannot identify (got ${builtins.toJSON rule})"
+      # A rule whose `iif` names no published interface name of this target is a
+      # producer defect, not something to rename here -- the same closed answer
+      # the route slice gives.
+      throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' names ingress '${iif}', which resolves to no modelled interface of this target (interfaces: ${builtins.concatStringsSep ", " (map nameLineOf interfaceNames)}); the renderer will not attach a rule set to an interface it cannot identify (got ${builtins.toJSON rule})"
     else
       acc
       // {
-        ${modelKey} = (acc.${modelKey} or [ ]) ++ [ (rulesOf rule) ];
+        ${modelKey} = (acc.${modelKey} or [ ]) ++ [ (rulesOf { inherit modelKey rule; }) ];
       }
   ) { } validated;
 in
 {
-  # The interface keys are the rendered names the model published; a rule whose
-  # `iif` names no realized interface is a producer defect, not something to
-  # rename here.
+  # The interface keys are the modelled interfaces the plan's ingress names
+  # resolve to; a rule whose `iif` names no published interface of this target
+  # is a producer defect, not something to rename here.
   policyRoutingByInterface = {
     routes = { };
     mainRoutes = { };

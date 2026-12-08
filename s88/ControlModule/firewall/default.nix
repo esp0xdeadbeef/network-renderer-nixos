@@ -124,6 +124,75 @@ let
       || builtins.length (builtins.filter builtins.isString lanIfs) > 0
     );
 
+  # THE COLLECTION NAMES INTERFACES IN THE MODEL'S NAME SPACE; THE EMITTER SPELLS
+  # THE NAME THE TARGET REALIZED.
+  #
+  # A pair record's `iifname`/`oifname` (and a NAT record's masquerade surface)
+  # is the model's runtime name for the interface -- `runtimeIfName` /
+  # `renderedIfName`, e.g. `clients`. The name the container or host carries may
+  # differ: FS-320 lets the renderer emit a deterministic valid runtime name when
+  # the platform cannot carry the desired one, and the container realizes the
+  # neon tenant surface `clients` as `clie` because radvd cannot address a
+  # grammar keyword. Emitting the model's name wrote
+  #
+  #   iifname "clients" oifname "access-clients" ...
+  #
+  # into nft for an interface that is actually named `clie`: a rule that matches
+  # nothing, silently dropping the tenant's fabric path. The forwarding pair
+  # lookup has always translated names through this resolver; the canonical
+  # collection bypassed it because it reaches the emitter as data.
+  #
+  # The resolution is target mechanics, not a decision: the pair still says which
+  # interface, and an interface the target does not have still fails closed.
+  interfaceTokenResolver = import ./lookup/forwarding-intent/interfaces.nix {
+    inherit lib interfaces;
+    common = import ./lookup/forwarding-intent/common.nix { inherit lib; };
+  };
+
+  pairNameFields = [
+    "iifname"
+    "oifname"
+  ];
+
+  resolvePairNames =
+    pair:
+    if !(builtins.isAttrs pair) then
+      pair
+    else
+      builtins.foldl' (
+        acc: field:
+        let
+          value = acc.${field} or null;
+        in
+        if builtins.isString value && value != "" then
+          acc // { ${field} = interfaceTokenResolver.resolveInterfaceName value; }
+        else
+          acc
+      ) pair pairNameFields;
+
+  resolveNatInterfaceNames =
+    names:
+    map (
+      name:
+      if builtins.isString name && name != "" then interfaceTokenResolver.resolveInterfaceName name else name
+    ) (lib.filter builtins.isString names);
+
+  resolvedCanonicalFirewallRules =
+    if canonicalFirewallRules == null then
+      null
+    else
+      canonicalFirewallRules
+      // {
+        forwardPairs = map resolvePairNames (canonicalFirewallRules.forwardPairs or [ ]);
+        inputPairs = map resolvePairNames (canonicalFirewallRules.inputPairs or [ ]);
+      }
+      // lib.optionalAttrs (canonicalFirewallRules ? natInterfaces4) {
+        natInterfaces4 = resolveNatInterfaceNames canonicalFirewallRules.natInterfaces4;
+      }
+      // lib.optionalAttrs (canonicalFirewallRules ? nat6Interfaces) {
+        nat6Interfaces = resolveNatInterfaceNames canonicalFirewallRules.nat6Interfaces;
+      };
+
   # THE COLLECTION IS PER TARGET, so it arrives already sliced. A slice states the
   # model's own pair records; this file hands them to the emitter, which spells
   # them as nft text. `inputRules`/`forwardRules`/`outputRules` stay accepted for a
@@ -131,7 +200,7 @@ let
   ruleModelOrRuleset =
     if canonicalFirewallRules != null then
       {
-        inherit (canonicalFirewallRules)
+        inherit (resolvedCanonicalFirewallRules)
           forwardPairs
           inputPairs
           runtimeAddressSets
@@ -139,13 +208,13 @@ let
         # The emitter names the masquerade surfaces `natInterfaces` for IPv4 and
         # `nat6Interfaces` for IPv6, so the model's per-family fields are mapped
         # here rather than renamed in the producer.
-        natInterfaces = canonicalFirewallRules.natInterfaces4 or [ ];
-        nat4SourcePrefixes = canonicalFirewallRules.nat4SourcePrefixes or [ ];
-        nat6Interfaces = canonicalFirewallRules.nat6Interfaces or [ ];
-        nat6SourcePrefixes = canonicalFirewallRules.nat6SourcePrefixes or [ ];
-        inputRules = canonicalFirewallRules.inputRules or [ ];
-        forwardRules = canonicalFirewallRules.forwardRules or [ ];
-        outputRules = canonicalFirewallRules.outputRules or [ ];
+        natInterfaces = resolvedCanonicalFirewallRules.natInterfaces4 or [ ];
+        nat4SourcePrefixes = resolvedCanonicalFirewallRules.nat4SourcePrefixes or [ ];
+        nat6Interfaces = resolvedCanonicalFirewallRules.nat6Interfaces or [ ];
+        nat6SourcePrefixes = resolvedCanonicalFirewallRules.nat6SourcePrefixes or [ ];
+        inputRules = resolvedCanonicalFirewallRules.inputRules or [ ];
+        forwardRules = resolvedCanonicalFirewallRules.forwardRules or [ ];
+        outputRules = resolvedCanonicalFirewallRules.outputRules or [ ];
       }
     else if hasFirewallIntent then
       throw "FS-310-HDS-010-SDS-010-SMS-110: the bundle publishes no 'canonicalFirewallRules' for this target; the renderer will not build firewall policy (use the canonical collection from network-control-plane-model; network-realization-schema b041584)"
