@@ -133,7 +133,17 @@ PY
 filtered=()
 self_base="$(basename "${self_path}")"
 for file in "${files[@]}"; do
-  [[ "$(basename "${file}")" == "${self_base}" ]] && continue
+  base="$(basename "${file}")"
+  # THE GUARD AND ITS COPIES CONTAIN THE FORBIDDEN FORMS AS DATA.
+  #
+  # Each `*-trace-id-chain*.sh` is a copy of this check for another trace chain:
+  # its header quotes the shorthand it forbids and its seeded negatives are
+  # malformed on purpose. Scanning them reports the fixtures as citation debt --
+  # measured 2026-12-08: the renderer's 288 "bare" hits were 10 real citations
+  # plus the three guard copies reporting each other. The declared property is
+  # the guard's own GAMP-SCOPE line, so a copy is exempt whatever it is named.
+  [[ "$base" == "${self_base}" ]] && continue
+  grep -qF '# GAMP-SCOPE: documentation hygiene; trace-chain IDs are full chains' "${file}" 2>/dev/null && continue
   filtered+=("${file}")
 done
 
