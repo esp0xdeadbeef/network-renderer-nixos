@@ -493,8 +493,8 @@ else
   echo "PASS N4/N5: synthetic DNAT invocation is rejected (public-ingress gate active)"
 fi
 
-# ---- Verify the route-allocation negative still holds ----
-echo "--- Regression: route-allocation missing-allocation negative still rejects ---"
+# ---- Verify the canonical-plan negative still holds ----
+echo "--- Regression: policy scope without a canonical plan still rejects ---"
 ra_err="$(mktemp)"
 ra_out="$(mktemp)"
 trap 'rm -f "${n1_json}" "${n1_err}" "${n2_json}" "${n2_err}" "${n2b_json}" "${n2b_err}" "${n3_json}" "${n3_err}" "${r1_json}" "${r1_err}" "${r2_json}" "${r2_err}" "${r3_json}" "${r3_err}" "${n4_out}" "${n4_err}" "${ra_out}" "${ra_err}"' EXIT
@@ -506,57 +506,34 @@ if env REPO_ROOT="${repo_root}" nix eval \
         repoRoot = builtins.getEnv "REPO_ROOT";
         flake = builtins.getFlake ("path:" + repoRoot);
         lib = flake.inputs.nixpkgs.lib;
-        renderedInterfaceNames = { tenant = "tenant0"; };
-        emptyScope = { staticPrefixes = [ ]; sourceFiles = [ ]; };
-        policyRulesFor = import (repoRoot + "/s88/ControlModule/render/container-networks/policy-routing/rules.nix") {
-          inherit lib renderedInterfaceNames;
-          isSelector = false;
-          isUpstreamSelector = false;
-          isDownstreamSelectorPolicyInterface = _: false;
-          isUpstreamSelectorPolicyInterface = _: false;
-        };
-        dynamicPolicyRulesFor = import (repoRoot + "/s88/ControlModule/render/container-networks/policy-routing/dynamic-rules.nix") {
-          inherit lib renderedInterfaceNames;
-          isSelector = false;
-          isUpstreamSelector = false;
-          isDownstreamSelectorPolicyInterface = _: false;
-          isUpstreamSelectorPolicyInterface = _: false;
-        };
-        aggregate = import (repoRoot + "/s88/ControlModule/render/container-networks/policy-routing/aggregate.nix") {
-          inherit lib renderedInterfaceNames policyRulesFor dynamicPolicyRulesFor;
+        render = import (repoRoot + "/s88/ControlModule/render/container-networks/policy-routing.nix") {
+          inherit lib;
+          containerModel = { unitName = "sms-130-construction"; };
+          interfaces = {
+            tenant = {
+              renderedIfName = "tenant0";
+              policyRoutingAllocation = {
+                source = "control-plane-model";
+                tableId = 2200;
+              };
+            };
+          };
           interfaceNames = [ "tenant" ];
-          isPolicy = false;
-          isDownstreamSelectorPolicyInterface = _: false;
-          isUpstreamSelectorCoreInterface = _: false;
-          isUpstreamSelectorPolicyInterface = _: false;
-          isPolicyUpstreamInterface = _: false;
-          isPolicyDownstreamInterface = _: false;
-          isAccessHostInterface = _: false;
-          isDownstreamSelectorAccessInterface = _: false;
-          hasAcceptForwardingRule = _: _: false;
-          sourceReachabilityRoutes = { routeFor = _: _: null; matchesInterfaceOrigin = _: _: false; };
-          sourcePrefixes = { forInterface = _: emptyScope; };
-          forwardingSourceScope = { forSourceInterface = _: emptyScope; forPair = _: _: emptyScope; };
-          ruleSourceScope = { forInterface = _: _: emptyScope; };
-          routesByOutputInterface = { interfaceName, rawRoutesForPolicyTable, tableId, sourceIfNames }: { };
-          rawRoutesForPolicyTable = _: _: _: [ ];
-          serviceDnsRoutes = { prefer = routes: routes; };
-          policyRoutingAllocations = { };
-          forTarget = _: [ "tenant" ];
-          forTargetRules = _: [ "tenant" ];
+          renderedInterfaceNames = { tenant = "tenant0"; };
+          interfaceKeyForRenderedName = name: if name == "tenant0" then "tenant" else null;
         };
       in
-        (builtins.head aggregate.rules.tenant).Priority
+        (builtins.head render.policyRoutingByInterface.rules.tenant).Priority
     ' >"${ra_out}" 2>"${ra_err}"; then
-  echo "FAIL regression: route-allocation did not reject missing policyRoutingAllocation" >&2
+  echo "FAIL regression: policy scope without a canonical policy plan was accepted" >&2
   exit 1
 fi
 
-if ! grep -q 'policyRoutingAllocation' "${ra_err}"; then
-  echo "FAIL regression: route-allocation rejection did not name policyRoutingAllocation" >&2
+if ! grep -q 'canonicalPolicyRules' "${ra_err}"; then
+  echo "FAIL regression: missing-plan rejection did not name canonicalPolicyRules" >&2
   cat "${ra_err}" >&2
   exit 1
 fi
-echo "PASS regression: route-allocation missing-allocation negative still rejects"
+echo "PASS regression: policy scope without a canonical plan still rejects"
 
 echo "PASS FS-310-HDS-010-SDS-010-SMS-130 provenance-authority negatives"
