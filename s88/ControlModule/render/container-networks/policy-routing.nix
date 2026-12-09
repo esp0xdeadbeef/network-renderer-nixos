@@ -66,6 +66,57 @@ let
 
   targetLabel = containerModel.unitName or containerModel.containerName or "unknown";
 
+  interfaceTableOf =
+    name:
+    let
+      iface = attrsOrEmpty interfaces.${name};
+      allocation = attrsOrEmpty (iface.policyRoutingAllocation or null);
+      lane = attrsOrEmpty ((attrsOrEmpty (iface.backingRef or null)).lane or null);
+    in
+    if builtins.isInt (allocation.tableId or null) then
+      allocation.tableId
+    else if builtins.isInt (lane.tableId or null) then
+      lane.tableId
+    else
+      null;
+
+  interfaceCarriesDefault =
+    name:
+    let
+      iface = attrsOrEmpty interfaces.${name};
+      routes = attrsOrEmpty (iface.routes or null);
+      hasFamilyDefault =
+        family:
+        let
+          field = if family == 4 then "ipv4" else "ipv6";
+          destination = if family == 4 then "0.0.0.0/0" else "::/0";
+        in
+        lib.any
+          (route: (route.dst or null) == destination)
+          (listOrEmpty (routes.${field} or [ ]));
+    in
+    hasFamilyDefault 4 || hasFamilyDefault 6;
+
+  # A GLOBAL RULE HAS NO INGRESS.
+  #
+  # The router's own resolver query is sourced from its service identity and
+  # does not arrive on an interface, so the plan states no `iif` and the rule
+  # must not state `IncomingInterface`. It still needs a `.network` unit to live
+  # in: attach it to the interface that publishes the table (prefer the one that
+  # carries the default), which is target placement, not policy.
+  interfaceKeyForTable =
+    table:
+    let
+      owners = builtins.filter (name: interfaceTableOf name == table) interfaceNames;
+      defaultOwners = builtins.filter interfaceCarriesDefault owners;
+    in
+    if defaultOwners != [ ] then
+      builtins.head defaultOwners
+    else if owners != [ ] then
+      builtins.head owners
+    else
+      null;
+
   # THE NAME IN `IncomingInterface=` IS THE REALIZED NAME, NOT THE PLAN'S.
   #
   # networkd compares `IncomingInterface=` against the kernel name, and every
@@ -75,7 +126,7 @@ let
   # (FS-320). `modelKey` is the modelled interface the plan's `iif` resolves to,
   # so its realized name is the one to state.
   rulesOf =
-    { modelKey, rule }:
+    { modelKey, rule, omitIif ? false }:
     let
       family = rule.family or null;
     in
@@ -101,7 +152,7 @@ let
           "both";
     }
     // lib.optionalAttrs (builtins.isString (rule.from or null)) { From = rule.from; }
-    // { IncomingInterface = renderedInterfaceNames.${modelKey}; }
+    // (if omitIif then { } else { IncomingInterface = renderedInterfaceNames.${modelKey}; })
     // lib.optionalAttrs (builtins.isBool (rule.invert or null)) { InvertRule = rule.invert; }
     // lib.optionalAttrs (builtins.isInt (rule.suppressPrefixLength or null)) {
       SuppressPrefixLength = rule.suppressPrefixLength;
@@ -136,13 +187,17 @@ let
     acc: rule:
     let
       iif = rule.iif or null;
-      modelKey = if builtins.isString iif && iif != "" then interfaceKeyForRenderedName iif else null;
+      hasIif = builtins.isString iif && iif != "";
+      modelKey = if hasIif then interfaceKeyForRenderedName iif else interfaceKeyForTable (rule.table or null);
     in
     if !(builtins.isAttrs rule) || !(builtins.isInt (rule.priority or null)) || !(builtins.isInt (rule.table or null)) then
       throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' must state an integer priority and table (got ${builtins.toJSON rule})"
-    else if !(builtins.isString iif) || iif == "" then
-      throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' states no ingress interface (iif); the renderer will not choose one (got ${builtins.toJSON rule})"
-    else if modelKey == null then
+    else if !hasIif && modelKey == null then
+      # A global rule must name a table some modelled interface of this target
+      # publishes; otherwise there is no unit to carry it and no authority for
+      # the table.
+      throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' states no ingress interface and table ${toString (rule.table or null)}, which no modelled interface publishes (interfaces: ${builtins.concatStringsSep ", " (map nameLineOf interfaceNames)}); the renderer will not invent a table owner (got ${builtins.toJSON rule})"
+    else if hasIif && modelKey == null then
       # A rule whose `iif` names no published interface name of this target is a
       # producer defect, not something to rename here -- the same closed answer
       # the route slice gives.
@@ -150,7 +205,7 @@ let
     else
       acc
       // {
-        ${modelKey} = (acc.${modelKey} or [ ]) ++ [ (rulesOf { inherit modelKey rule; }) ];
+        ${modelKey} = (acc.${modelKey} or [ ]) ++ [ (rulesOf { inherit modelKey rule; omitIif = !hasIif; }) ];
       }
   ) { } validated;
 in
