@@ -8,7 +8,9 @@ source "${repo_root}/tests/lib/test-common.sh"
 
 result_json="$(mktemp)"
 eval_stderr="$(mktemp)"
-trap 'rm -f "${result_json}" "${eval_stderr}"' EXIT
+retired_out="$(mktemp)"
+retired_err="$(mktemp)"
+trap 'rm -f "${result_json}" "${eval_stderr}" "${retired_out}" "${retired_err}"' EXIT
 
 nix_eval_json_or_fail \
   access-any-forwarding-route-selectability \
@@ -22,16 +24,6 @@ nix_eval_json_or_fail \
         repoRoot = builtins.getEnv "REPO_ROOT";
         flake = builtins.getFlake ("path:" + repoRoot);
         lib = flake.inputs.nixpkgs.lib;
-        renderedInterfaceNames = {
-          lan = "lan2";
-          transit = "access-vlan2";
-          dns = "site-dns";
-        };
-        interfaces = {
-          lan.routes = [ ];
-          transit.routes = [ ];
-          dns.routes = [ ];
-        };
         forwardingRules = [
           {
             action = "accept";
@@ -45,14 +37,14 @@ nix_eval_json_or_fail \
             toInterface = "site-dns";
             trafficType = "dns";
           }
+          {
+            action = "accept";
+            fromInterface = "lan2";
+            toInterface = "site-dns-scoped";
+            trafficType = "dns";
+            sourcePrefixes = [ "10.10.0.0/24" ];
+          }
         ];
-        sourceInterfaces = import (repoRoot + "/s88/ControlModule/render/container-networks/policy-routing/source-interfaces.nix") {
-          inherit lib interfaces renderedInterfaceNames forwardingRules;
-          interfaceNames = [ "lan" "transit" "dns" ];
-          addressForFamily = _: _: null;
-          ipv4PeerFor31 = _: null;
-          ipv6PeerFor127 = _: null;
-        };
         forwardingRuleSet = import (repoRoot + "/s88/ControlModule/render/container-networks/policy-routing/forwarding-rules.nix") {
           inherit lib;
           containerModel = {
@@ -61,9 +53,6 @@ nix_eval_json_or_fail \
         };
       in
       {
-        source_for_any_transit = sourceInterfaces.forTarget "access-vlan2";
-        rules_for_any_transit = sourceInterfaces.forTargetRules "access-vlan2";
-        source_for_dns = sourceInterfaces.forTarget "site-dns";
         any_route_selectable =
           forwardingRuleSet.hasAcceptForwardingRuleForRoute "lan2" "access-vlan2" {
             dst = "0.0.0.0/0";
@@ -74,18 +63,43 @@ nix_eval_json_or_fail \
             dst = "10.19.0.10/32";
             via4 = "10.10.0.1";
           };
+        dns_with_source_scope_route_selectable =
+          forwardingRuleSet.hasAcceptForwardingRuleForRoute "lan2" "site-dns-scoped" {
+            dst = "10.19.0.10/32";
+            via4 = "10.10.0.1";
+          };
       }
     '
 
 if ! jq -e '
-  (.source_for_any_transit | index("lan") != null)
-  and (.rules_for_any_transit | index("lan") != null)
-  and (.source_for_dns | index("lan") == null)
-  and .any_route_selectable == true
+  .any_route_selectable == true
   and .dns_without_source_scope_route_selectable == false
+  and .dns_with_source_scope_route_selectable == true
 ' "${result_json}" >/dev/null; then
   echo "FAIL: trafficType=any access handoff route selectability regressed" >&2
   cat "${result_json}" >&2
+  exit 1
+fi
+
+# The renderer used to derive source-interface scope from forwarding rules.
+# That derivation is policy and now belongs to the canonical plan; the old
+# module must stay retired rather than silently reappearing as a second writer.
+if env REPO_ROOT="${repo_root}" nix eval \
+  --extra-experimental-features 'nix-command flakes' \
+  --impure --expr '
+    let
+      repoRoot = builtins.getEnv "REPO_ROOT";
+      retired = import (repoRoot + "/s88/ControlModule/render/container-networks/policy-routing/source-interfaces.nix");
+    in
+      retired
+  ' >"${retired_out}" 2>"${retired_err}"; then
+  echo "FAIL: the retired renderer-local source-interface builder still evaluates" >&2
+  exit 1
+fi
+
+if ! grep -q 'canonicalPolicyRules' "${retired_err}"; then
+  echo "FAIL: retired source-interface builder did not point at canonicalPolicyRules" >&2
+  cat "${retired_err}" >&2
   exit 1
 fi
 
