@@ -115,24 +115,35 @@ let
     name: fallback: attrs:
     if builtins.isAttrs attrs && builtins.hasAttr name attrs then attrs.${name} else fallback;
 
+  prefixFamilyOf =
+    value:
+    let
+      prefix = if builtins.isString value then value else value.prefix or "";
+    in
+    if builtins.isAttrs value && (value.family or null) == 6 then
+      6
+    else if builtins.isString prefix && lib.hasInfix ":" prefix then
+      6
+    else
+      4;
+
   sourcePrefixMatch =
     value:
     let
       prefix = if builtins.isString value then value else value.prefix or "";
-      family =
-        if builtins.isAttrs value && (value.family or null) == 6 then
-          6
-        else if builtins.isString prefix && lib.hasInfix ":" prefix then
-          6
-        else
-          4;
+      family = prefixFamilyOf value;
     in
     if !(builtins.isString prefix) || prefix == "" then
       null
-    else if family == 6 then
-      "ip6 saddr ${prefix}"
     else
-      "ip saddr ${prefix}";
+      {
+        inherit family;
+        text =
+          if family == 6 then
+            "ip6 saddr ${prefix}"
+          else
+            "ip saddr ${prefix}";
+      };
 
   sourcePrefixMatches =
     pair:
@@ -142,20 +153,19 @@ let
     value:
     let
       prefix = if builtins.isString value then value else value.prefix or "";
-      family =
-        if builtins.isAttrs value && (value.family or null) == 6 then
-          6
-        else if builtins.isString prefix && lib.hasInfix ":" prefix then
-          6
-        else
-          4;
+      family = prefixFamilyOf value;
     in
     if !(builtins.isString prefix) || prefix == "" then
       null
-    else if family == 6 then
-      "ip6 daddr ${prefix}"
     else
-      "ip daddr ${prefix}";
+      {
+        inherit family;
+        text =
+          if family == 6 then
+            "ip6 daddr ${prefix}"
+          else
+            "ip daddr ${prefix}";
+      };
 
   destinationPrefixMatches =
     pair:
@@ -178,18 +188,55 @@ let
       throw "FS-230-HDS-010-SDS-010-SMS-040: runtime IPv6 destination must be one protected /128 source with no static destination"
     else
 
-      [ "ip6 daddr ::/128" ];
+      [ { family = 6; text = "ip6 daddr ::/128"; } ];
 
-  renderRawMatch =
+  familiesOfPair =
+    pair:
+    let
+      staticFamilies = map prefixFamilyOf (
+        builtins.filter
+          (
+            value:
+            let
+              prefix = if builtins.isString value then value else value.prefix or "";
+            in
+            builtins.isString prefix && prefix != ""
+          )
+          (asList (pair.sourcePrefixes or [ ]) ++ asList (pair.destinationPrefixes or [ ]))
+      );
+      runtimeFamilies = if asList (pair.destinationRuntimeAddresses or [ ]) == [ ] then [ ] else [ 6 ];
+    in
+    lib.unique (staticFamilies ++ runtimeFamilies);
+
+  familyOfMatch =
     match:
     let
       family = if builtins.isString (match.family or null) then match.family else "any";
+    in
+    if family == "ipv4" then
+      4
+    else if family == "ipv6" then
+      6
+    else
+      null;
+
+  renderRawMatch =
+    familyContext: match:
+    let
+      declaredFamily = if builtins.isString (match.family or null) then match.family else "any";
+      family =
+        if declaredFamily == "ipv4" then
+          4
+        else if declaredFamily == "ipv6" then
+          6
+        else
+          familyContext;
       proto = if builtins.isString (match.proto or null) then match.proto else null;
       dports = lib.filter builtins.isInt (asList (match.dports or [ ]));
       familyPrefix =
-        if family == "ipv4" then
+        if declaredFamily == "ipv4" then
           "meta nfproto ipv4 "
-        else if family == "ipv6" then
+        else if declaredFamily == "ipv6" then
           "meta nfproto ipv6 "
         else
           "";
@@ -208,7 +255,7 @@ let
     if proto == null || proto == "any" then
       [ familyPrefix ]
     else if proto == "icmp" then
-      if family == "ipv6" then
+      if family == 6 then
         [ "meta nfproto ipv6 ip6 nexthdr ipv6-icmp" ]
       else
         [ "${familyPrefix}ip protocol icmp" ]
@@ -268,13 +315,56 @@ let
 
       sourceMatches = sourcePrefixMatches pair;
       destinationMatches = destinationPrefixMatches pair;
-      rawMatches =
+
+      # ICMP CANNOT STAY FAMILY-NEUTRAL. A model match may say
+      # `{ family = "any"; proto = "icmp"; }`, but nft has two spellings,
+      # `ip protocol icmp` and `ip6 nexthdr ipv6-icmp`. Choosing one
+      # independently of the pair's stated prefix produced an unparseable
+      # `ip6 saddr ... ip protocol icmp` (s-router-nixos nftables-rules).
+      # Resolve family-neutral matches against the pair's prefix families,
+      # and combine source/destination/raw matches only within one family.
+      rawMatchesFor =
+        family:
         if pair ? matches && builtins.isList pair.matches && pair.matches != [ ] then
-          lib.concatMap renderRawMatch (lib.filter builtins.isAttrs pair.matches)
+          let
+            matches = lib.filter builtins.isAttrs pair.matches;
+            compatible = builtins.filter (
+              match:
+              let
+                declared = familyOfMatch match;
+              in
+              declared == null || family == null || declared == family
+            ) matches;
+          in
+          if compatible == [ ] then [ ] else lib.concatMap (renderRawMatch family) compatible
         else
           [ "" ];
 
-      matchExprs = combineMatches (combineMatches (combineMatches customMatches sourceMatches) destinationMatches) rawMatches;
+      matchesForFamily =
+        family:
+        let
+          select =
+            matches:
+            if family == null then
+              matches
+            else
+              builtins.filter (match: match.family == family) matches;
+          sourceTexts = map (match: match.text) (select sourceMatches);
+          destinationTexts = map (match: match.text) (select destinationMatches);
+          rawMatches = rawMatchesFor family;
+        in
+        if rawMatches == [ ] then
+          [ ]
+        else
+          combineMatches (combineMatches (combineMatches customMatches sourceTexts) destinationTexts) rawMatches;
+
+      familyScopes =
+        let
+          stated = familiesOfPair pair;
+        in
+        if stated == [ ] then [ null ] else stated;
+
+      matchExprs = lib.concatMap matchesForFamily familyScopes;
 
       label = if pair ? comment && builtins.isString pair.comment then pair.comment else null;
 
