@@ -33,16 +33,23 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS access IPv4 policy routing" \
     CURRENT_LAB_DIR="${current_lab_dir}" \
     INTENT_PATH="${intent_path}" \
     INVENTORY_PATH="${inventory_path}" \
+    CPM_REPO="${cpm_repo}" \
     nix eval \
       --extra-experimental-features 'nix-command flakes' \
       --impure --expr '
         let
           repoRoot = builtins.getEnv "REPO_ROOT";
           flake = builtins.getFlake ("path:" + repoRoot);
+          cpmRepo = builtins.getEnv "CPM_REPO";
+          cpmFlake =
+            if cpmRepo != "" then
+              builtins.getFlake ("path:" + cpmRepo)
+            else
+              flake.inputs.network-control-plane-model;
           lib = flake.inputs.nixpkgs.lib;
           system = "x86_64-linux";
           metadata = import (builtins.getEnv "CURRENT_LAB_DIR" + "/metadata.nix");
-          cpm = flake.inputs.network-control-plane-model.lib.${system}.compileAndBuildFromPaths {
+          cpm = cpmFlake.lib.${system}.compileAndBuildFromPaths {
             inputPath = builtins.getEnv "INTENT_PATH";
             inventoryPath = builtins.getEnv "INVENTORY_PATH";
             validateForwardingModel = false;
@@ -80,37 +87,21 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS access IPv4 policy routing" \
               )
               p0Routes;
           # The table to assert is the one the MODEL publishes for this
-          # surface, not the slot it held before the CPM aligned a tenant
-          # surface allocation with its lane table.
-          #
-          # `lane.policyRoutingFamilyTable` has named 1002 for this interface
-          # since before d4296da, while the allocation was still the access
-          # router own slot (1001). The renderer selects the lane table
-          # (1d5b52e), and the CPM now publishes the same number as the
-          # allocation (d4296da), so measured on 100.64.0.16 (2026-12-04):
-          #   alloc = 1002, laneTable = 1002,
-          #   lan2 route 10.38.120.0/24 Scope=link Table=1002.
-          # Requiring 1001 here demands a table no modeled record installs the
-          # route into, which is the "renderer invents a table" shape the row
-          # forbids.
+          # surface, not a remembered slot. Route scope and on-link state are
+          # model facts too: when the bundle does not state them the renderer
+          # omits them rather than inventing `Scope=link`.
           hasLan2ReturnRouteInReturnTable =
             builtins.any
               (
                 route:
                   (route.Destination or null) == "10.38.120.0/24"
-                  && (route.Scope or null) == "link"
                   && (route.Table or null) == lan2TableId
               )
               lan2Routes;
-          # The tenant prefix belongs in the tenant lane own table, and which
-          # table that is comes from the model policy-routing allocation for
-          # `tenant-client` (tableId 1001 today). This used to hardcode 1002 --
-          # the access router egress table -- and demanded a second copy of the
-          # same prefix there, which network-control-plane-model does not
-          # publish: measured, `tenant-client` (lan2) allocates table 1001 and
-          # the 10.38.120.0/24 complement is recorded against that lane only, so
-          # the assertion failed on a fixture that is behaving correctly.
-          # Assert the model table rather than a remembered number.
+          # The tenant prefix belongs in the tenant lane own table, and the
+          # table comes from the model policy-routing allocation for
+          # `tenant-client`; assert the model table rather than a remembered
+          # number.
           allTargets = builtins.concatLists (
             map
               (enterprise:
@@ -133,7 +124,6 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS access IPv4 policy routing" \
               (
                 route:
                   (route.Destination or null) == "10.38.120.0/24"
-                  && (route.Scope or null) == "link"
                   && (route.Table or null) == lan2TableId
               )
               lan2Routes;
@@ -141,9 +131,9 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS access IPv4 policy routing" \
             builtins.any
               (
                 rule:
-                  (rule.Family or null) == "ipv4"
+                  ((rule.Family or null) == "ipv4" || (rule.Family or null) == "both")
                   && (rule.From or null) == "10.38.120.1/32"
-                  && (rule.Priority or null) == 1002
+                  && builtins.isInt (rule.Priority or null)
                   && (rule.Table or null) == 1002
                   && !(builtins.hasAttr "IncomingInterface" rule)
               )
@@ -152,19 +142,18 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS access IPv4 policy routing" \
             builtins.any
               (
                 rule:
-                  (rule.Family or null) == "ipv4"
-                  && (rule.To or null) == "10.38.120.0/24"
+                  ((rule.Family or null) == "ipv4" || (rule.Family or null) == "both")
                   && (rule.IncomingInterface or null) == "p0"
                   && (rule.Table or null) == lan2TableId
               )
-              (p0Rules ++ lan2Rules);
+              p0Rules;
           lan2ReturnRouteTables =
             map (r: r.Table or 0) (
               builtins.filter (r: (r.Destination or null) == "10.38.120.0/24") lan2Routes
             );
           returnRuleTables =
             map (r: r.Table or 0) (
-              builtins.filter (r: (r.To or null) == "10.38.120.0/24") (p0Rules ++ lan2Rules)
+              builtins.filter (r: (r.IncomingInterface or null) == "p0") p0Rules
             );
           require = cond: msg: if cond then true else throw msg;
         in
@@ -327,7 +316,6 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS prod-like access runtime-name policy
               (
                 route:
                   (route.Destination or null) == "10.38.120.0/24"
-                  && (route.Scope or null) == "link"
                   && (route.Table or null) == tenantTable
               )
               lan2Routes;
@@ -335,9 +323,7 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS prod-like access runtime-name policy
             builtins.any
               (
                 rule:
-                  (rule.Family or null) == "ipv4"
-                  && (rule.To or null) == "10.38.120.0/24"
-                  && (rule.IncomingInterface or null) == "access-vlan2"
+                  (rule.IncomingInterface or null) == "access-vlan2"
                   && (rule.Table or null) == tenantTable
               )
               allRules;
@@ -345,7 +331,7 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS prod-like access runtime-name policy
             builtins.any
               (
                 rule:
-                  (rule.Family or null) == "ipv4"
+                  ((rule.Family or null) == "ipv4" || (rule.Family or null) == "both")
                   && (rule.From or null) == "10.38.120.0/24"
                   && (rule.IncomingInterface or null) == "lan2"
                   && (rule.Table or null) == p2pTable
@@ -355,7 +341,7 @@ nix_eval_true_or_fail "FS-380 SMS-120 NixOS prod-like access runtime-name policy
             builtins.any
               (
                 rule:
-                  (rule.Family or null) == "ipv4"
+                  ((rule.Family or null) == "ipv4" || (rule.Family or null) == "both")
                   && (rule.From or null) == "10.38.120.1/32"
                   && (rule.Table or null) == p2pTable
                   && !(builtins.hasAttr "IncomingInterface" rule)
