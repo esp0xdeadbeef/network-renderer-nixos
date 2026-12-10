@@ -13,9 +13,9 @@
 #    repository-hop flow."
 #
 # FS-166-HDS-010-SDS-010-SMS-903 resolves the controlled case as
-# `tests/<full-trace-id>.sh` in the validation-scheme repository
-# (network-labs/network-codex-agent). This repository has no controlled
-# repository-hop flow, so no file here may carry that controlled trace ID.
+# `tests/<full-trace-id>.sh` in the private validation-scheme repository.
+# This repository has no controlled repository-hop flow, so no file here may
+# carry that controlled trace ID.
 #
 # A repository-local renderer test proves renderer functionality, not controlled
 # end-to-end evidence (README.md, "Test Boundary"). The access radvd/SLAAC cases
@@ -38,7 +38,7 @@ if (( ${#trace_named[@]} > 0 )); then
   echo "FAIL fs166-controlled-citation: renderer-local test(s) cite a controlled FS-166 trace ID:" >&2
   printf '  %s\n' "${trace_named[@]}" >&2
   echo "  FS-166: these are repository-local renderer tests, not controlled repository-hop evidence." >&2
-  echo "  Controlled FS-166 cases resolve as tests/<full-trace-id>.sh in network-labs/network-codex-agent." >&2
+  echo "  Controlled FS-166 cases resolve as tests/<full-trace-id>.sh in the private validation-scheme repository." >&2
   failed=1
 fi
 
