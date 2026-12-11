@@ -73,8 +73,13 @@ let
             )
           );
 
-          defaultsArePolicyRoutes = builtins.all (
-            route: (route.GatewayOnLink or false) == true
+          # The model publishes the next hop; it no longer implies
+          # `GatewayOnLink` from "has a preferred source". Assert the route
+          # that is actually modeled: a gateway (the selected exit's next hop),
+          # a preferred source, and a table. The renderer must not invent the
+          # on-link directive when the bundle does not state it.
+          preferredRoutesHaveModeledGateway = builtins.all (
+            route: builtins.isString (route.Gateway or null) && route.Gateway != ""
           ) preferredRoutes;
         in
         {
@@ -86,7 +91,7 @@ let
             ;
           ok =
             preferredRoutes != [ ]
-            && defaultsArePolicyRoutes
+            && preferredRoutesHaveModeledGateway
             && sourceTables != [ ]
             && builtins.any (table: builtins.elem table preferredTables) sourceTables;
         };

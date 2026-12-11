@@ -19,34 +19,51 @@ rules="$(
       longComment = builtins.getEnv "LONG_COMMENT";
       flake = builtins.getFlake ("path:" + repoRoot);
       lib = flake.inputs.nixpkgs.lib;
-      escapeComment = value: builtins.replaceStrings [ "\\" "\"" ] [ "\\\\" "\\\"" ] value;
-      renderRuleset = import (repoRoot + "/s88/ControlModule/firewall/emission/render-ruleset.nix") { inherit lib; };
-      renderExplicit = import (repoRoot + "/s88/ControlModule/firewall/policy/explicit-forwarding.nix") {
-        inherit lib escapeComment;
-        forwardingIntent.normalizedExplicitForwardPairs = [
-          {
-            "in" = [ "ens21" ];
-            "out" = [ "ppp1" ];
-            action = "accept";
-            comment = longComment;
-          }
-        ];
-      };
+      render = import (repoRoot + "/s88/ControlModule/firewall/default.nix") { inherit lib; };
     in
-      (renderRuleset {
-        forwardPairs = [
-          {
-            "in" = [ "ens21" ];
-            "out" = [ "ppp1" ];
-            action = "accept";
-            comment = longComment;
-          }
-        ];
-      })
-      + "\n"
-      + builtins.concatStringsSep "\n" renderExplicit
+      render {
+        cpm = { };
+        interfaces = {
+          ens21 = {
+            renderedIfName = "ens21";
+            containerInterfaceName = "ens21";
+            sourceKind = "p2p";
+          };
+          ppp1 = {
+            renderedIfName = "ppp1";
+            containerInterfaceName = "ppp1";
+            sourceKind = "wan";
+          };
+        };
+        runtimeTarget = { target = "fixture-target"; };
+        unitName = "fixture";
+        canonicalCollections = {
+          canonicalFirewallRules = {
+            target = "fixture-target";
+            forwardPairs = [
+              {
+                iifname = "ens21";
+                oifname = "ppp1";
+                action = "accept";
+                comment = longComment;
+              }
+            ];
+            inputPairs = [
+              {
+                iifname = "ens21";
+                action = "accept";
+                comment = longComment;
+              }
+            ];
+            natInterfaces4 = [ ];
+            nat6Interfaces = [ ];
+            runtimeAddressSets = { };
+          };
+        };
+      }
   '
 )"
+
 
 if grep -F -- "${long_comment}" <<<"${rules}" >/dev/null; then
   fail "rendered nft rules still contain the overlong source comment"
