@@ -1,172 +1,93 @@
 #!/usr/bin/env bash
 # GAMP-ID: FS-310-HDS-020-SDS-010-SMS-075
 # GAMP-SCOPE: software-module-test
+#
+# FS-310-HDS-020-SDS-010-SMS-075: the renderer materializes a public-ingress
+# tuple from the validated canonical bundle. The retired renderer-local
+# firewall/policy builders are not an input and must stay retired; runtime
+# facts may bind a public surface but cannot restore authority that the
+# canonical site record does not carry.
 set -euo pipefail
 
 repo_root="${SMS_TEST_REPO_ROOT:-$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)}"
 source "${repo_root}/tests/lib/test-common.sh"
 
-nix_eval_true_or_fail "FS-310-HDS-020-SDS-010-SMS-075 native CPM public ingress materialization" \
-  env REPO_ROOT="${repo_root}" \
-    nix eval --impure --expr '
-      let
-        repoRoot = builtins.getEnv "REPO_ROOT";
-        flake = builtins.getFlake ("path:" + repoRoot);
-        lib = flake.inputs.nixpkgs.lib;
-        coreCommon = import (repoRoot + "/s88/ControlModule/firewall/policy/core/common.nix") { inherit lib; };
-        lookupCommon = import (repoRoot + "/s88/ControlModule/firewall/lookup/forwarding-intent/common.nix") { inherit lib; };
-        relationName = "allow-wan-to-nebula";
-        nativeRecord = {
-          relationId = relationName;
-          ingressInterface = "ppp0";
-          returnBehavior = "stateful-return";
-          sourcePreservation = "rewritten";
-          translationMode = "napt";
-          destinationTranslation = true;
-          target = {
-            service = "nebula";
-            address = "192.0.2.10";
-            port = 4242;
-          };
-          internalPath.egressInterface = "ens3";
-          sourceTranslation = {
-            mode = "snat";
-            address = "10.19.0.3";
-          };
-          tupleRecords = [
-            { protocol = "udp"; publicPort = 4242; targetPort = 4242; }
-            { protocol = "tcp"; publicPort = 4242; targetPort = 4242; }
-          ];
-        };
-        serviceNat = import (repoRoot + "/s88/ControlModule/firewall/policy/core/service-nat.nix") {
-          inherit lib;
-          common = coreCommon;
-          natIntent.publicIngress = [ nativeRecord ];
-          interfaceSet = { wanEntries = [ ]; wanNames = [ ]; };
-          catalog = {
-            trafficTypeDefinitions = { };
-            serviceDefinitions = { };
-            inventoryEndpoints = { };
-            allowRelations = [ ];
-          };
-        };
-        renderedNat = import (repoRoot + "/s88/ControlModule/firewall/policy/core/render-nat.nix") {
-          inherit lib serviceNat;
-          inherit (coreCommon) relationNameOf;
-        };
-        renderRuleset = import (repoRoot + "/s88/ControlModule/firewall/emission/render-ruleset.nix") { inherit lib; };
-        coreRuleset = renderRuleset {
-          forwardRules = renderedNat.portForwardForwardRules;
-          natPreroutingRules4 = renderedNat.natPreroutingRules4;
-          natPostroutingRules4 = renderedNat.natPostroutingRules4;
-        };
+fixture="${repo_root}/tests/lib/FS-310-HDS-020-SDS-010-SMS-075/fixture.nix"
 
-        cpmForwardRule = {
-          action = "accept";
-          relationId = relationName;
-          fromInterface = "policy-dmz";
-          toInterface = "access-dmz";
-          trafficType = "public-ingress";
-          matches = [
-            { family = "ipv4"; proto = "udp"; dports = [ 4242 ]; }
-            { family = "ipv4"; proto = "tcp"; dports = [ 4242 ]; }
-          ];
-          destinationPrefixes = [ { family = 4; prefix = "192.0.2.10/32"; } ];
-        };
-        normalizedPairs = import (repoRoot + "/s88/ControlModule/firewall/lookup/forwarding-intent/explicit-pairs.nix") {
-          inherit lib;
-          common = lookupCommon;
-          resolveInterfaceTokens = values: lookupCommon.asList values;
-          runtimeTarget = { };
-          nodeForwarding = {
-            mode = "explicit-selector-forwarding";
-            rules = [ cpmForwardRule ];
-          };
-        };
-        explicitRules = import (repoRoot + "/s88/ControlModule/firewall/policy/explicit-forwarding.nix") {
-          inherit lib;
-          escapeComment = value: value;
-          forwardingIntent.normalizedExplicitForwardPairs = normalizedPairs;
-        };
-        transitRuleset = renderRuleset { forwardRules = explicitRules; };
+# FS-310 (renderer policy boundary): the renderer may not decide which rules
+# exist. The old service-nat/render-nat/common builders are throw stubs that
+# name the canonical collection; a fixture importing them is testing retired
+# construction, not the current renderer.
+for retired in \
+  "s88/ControlModule/firewall/policy/core/service-nat.nix" \
+  "s88/ControlModule/firewall/policy/core/render-nat.nix" \
+  "s88/ControlModule/firewall/policy/core/common.nix"; do
+  grep -Fq "firewall rules are not built in the renderer" "${repo_root}/${retired}" || {
+    echo "FAIL FS-310-HDS-020-SDS-010-SMS-075: retired renderer-local firewall builder came back: ${retired}" >&2
+    exit 1
+  }
+done
+pass "FS-310-HDS-020-SDS-010-SMS-075: renderer-local firewall policy construction stays retired"
 
-        noTranslationNat = import (repoRoot + "/s88/ControlModule/firewall/policy/core/service-nat.nix") {
-          inherit lib;
-          common = coreCommon;
-          natIntent.publicIngress = [ (nativeRecord // {
-            translationMode = "none";
-            destinationTranslation = false;
-          }) ];
-          interfaceSet = { wanEntries = [ ]; wanNames = [ ]; };
-          catalog = {
-            trafficTypeDefinitions = { };
-            serviceDefinitions = { };
-            inventoryEndpoints = { };
-            allowRelations = [ ];
-          };
-        };
+# Positive: the canonical site authority plus runtime public-address binding
+# produces per-tuple DNAT, exact target routing, target-scoped forwarding, and
+# stateful return through the production host module. No broad interface-pair
+# accept is created for the public surface.
+nix_eval_true_or_fail "FS-310-HDS-020-SDS-010-SMS-075 service tuple materialization" \
+  env REPO_ROOT="${repo_root}" MODE=service \
+    nix eval --impure --expr "(import ${fixture}).ok"
+pass "FS-310-HDS-020-SDS-010-SMS-075: canonical service tuple renders udp+tcp DNAT, target route, scoped forward and stateful return"
 
-        checks = {
-          twoNativeTuples = builtins.length serviceNat.serviceNatEntries == 2;
-          udpDnat = lib.hasInfix "iifname \"ppp0\" meta l4proto udp udp dport 4242 dnat to 192.0.2.10:4242" coreRuleset;
-          tcpDnat = lib.hasInfix "iifname \"ppp0\" meta l4proto tcp tcp dport 4242 dnat to 192.0.2.10:4242" coreRuleset;
-          exactCoreForward =
-            lib.hasInfix "iifname \"ppp0\" oifname \"ens3\" ct status dnat meta nfproto ipv4 ip daddr 192.0.2.10 meta l4proto udp udp dport 4242 accept" coreRuleset
-            && lib.hasInfix "iifname \"ppp0\" oifname \"ens3\" ct status dnat meta nfproto ipv4 ip daddr 192.0.2.10 meta l4proto tcp tcp dport 4242 accept" coreRuleset;
-          exactSourceRewrite =
-            lib.hasInfix "oifname \"ens3\" ip daddr 192.0.2.10 meta l4proto udp udp dport 4242 snat to 10.19.0.3" coreRuleset
-            && lib.hasInfix "oifname \"ens3\" ip daddr 192.0.2.10 meta l4proto tcp tcp dport 4242 snat to 10.19.0.3" coreRuleset;
-          postDnatPathScoped =
-            lib.hasInfix "iifname \"policy-dmz\" oifname \"access-dmz\" ip daddr 192.0.2.10/32 meta nfproto ipv4 meta l4proto udp udp dport { 4242 } accept" transitRuleset
-            && lib.hasInfix "iifname \"policy-dmz\" oifname \"access-dmz\" ip daddr 192.0.2.10/32 meta nfproto ipv4 meta l4proto tcp tcp dport { 4242 } accept" transitRuleset;
-          noBroadPostDnatAccept = !lib.hasInfix "iifname \"policy-dmz\" oifname \"access-dmz\" accept" transitRuleset;
-          noPublicAddressLiteralRequired = !lib.hasInfix "198.51.100." coreRuleset;
-          translationNoneEmitsNothing = noTranslationNat.serviceNatEntries == [ ];
-        };
-        failed = builtins.filter (name: !checks.${name}) (builtins.attrNames checks);
-      in
-      if failed == [ ] then true
-      else builtins.trace ("failed checks: " + builtins.concatStringsSep ", " failed) false
-    '
+# Positive: the same authority carried on a runtime forward (the core-ingress
+# shape) still renders only after the canonical authority record authorizes the
+# target endpoint.
+nix_eval_true_or_fail "FS-310-HDS-020-SDS-010-SMS-075 runtime tuple materialization" \
+  env REPO_ROOT="${repo_root}" MODE=runtime \
+    nix eval --impure --expr "(import ${fixture}).ok"
+pass "FS-310-HDS-020-SDS-010-SMS-075: authorized runtime public-ingress tuple renders per-protocol DNAT and scoped forward"
 
-pass "FS-310-HDS-020-SDS-010-SMS-075: renderer consumes native CPM NAT/forwarding authority without a public-address literal"
+# translationMode = none is an explicit no-translation decision: no DNAT and no
+# tuple SNAT, while the target-scoped accept remains.
+nix_eval_true_or_fail "FS-310-HDS-020-SDS-010-SMS-075 no-translation decision" \
+  env REPO_ROOT="${repo_root}" MODE=none \
+    nix eval --impure --expr "(import ${fixture}).ok"
+pass "FS-310-HDS-020-SDS-010-SMS-075: translationMode none suppresses DNAT/SNAT for the tuple"
 
-stderr_file="$(mktemp)"
-trap 'rm -f "${stderr_file}"' EXIT
-set +e
-REPO_ROOT="${repo_root}" nix eval --impure --expr '
-  let
-    repoRoot = builtins.getEnv "REPO_ROOT";
-    flake = builtins.getFlake ("path:" + repoRoot);
-    lib = flake.inputs.nixpkgs.lib;
-    common = import (repoRoot + "/s88/ControlModule/firewall/policy/core/common.nix") { inherit lib; };
-  in
-  (import (repoRoot + "/s88/ControlModule/firewall/policy/core/service-nat.nix") {
-    inherit lib common;
-    interfaceSet = { wanEntries = [ ]; wanNames = [ ]; };
-    catalog = {
-      trafficTypeDefinitions = { };
-      serviceDefinitions = { };
-      inventoryEndpoints = { };
-      allowRelations = [ ];
-    };
-    natIntent.publicIngress = [ {
-      relationId = "incomplete-public-ingress";
-      ingressInterface = "ppp0";
-      destinationTranslation = true;
-      translationMode = "napt";
-      target.address = "192.0.2.10";
-      tupleRecords = [ ];
-    } ];
-  }).serviceNatEntries
-' >/dev/null 2>"${stderr_file}"
-status=$?
-set -e
+# A runtime public address binds the public surface without putting the address
+# literal in the Nix store: the rule names the nft set the host fills at boot.
+nix_eval_true_or_fail "FS-310-HDS-020-SDS-010-SMS-075 dynamic public surface" \
+  env REPO_ROOT="${repo_root}" MODE=dynamic \
+    nix eval --impure --expr "(import ${fixture}).ok"
+pass "FS-310-HDS-020-SDS-010-SMS-075: runtime public address materializes through its nft set, not a literal"
 
-if [[ "${status}" -eq 0 ]] || ! grep -Fq "CPM public-ingress record is incomplete" "${stderr_file}"; then
-  echo "FAIL FS-310-HDS-020-SDS-010-SMS-075: incomplete native authority did not fail closed" >&2
-  cat "${stderr_file}" >&2
-  exit 1
-fi
+# Negative: runtime facts alone cannot create DNAT without canonical authority.
+negative_case() {
+  local mode="$1"
+  local expected="$2"
+  local label="$3"
+  local stderr_file
+  stderr_file="$(mktemp)"
+  set +e
+  env REPO_ROOT="${repo_root}" MODE="${mode}" \
+    nix eval --impure --expr "(import ${fixture}).ruleset" >/dev/null 2>"${stderr_file}"
+  local status=$?
+  set -e
+  if [[ "${status}" -eq 0 ]]; then
+    echo "FAIL FS-310-HDS-020-SDS-010-SMS-075: ${label} was accepted" >&2
+    rm -f "${stderr_file}"
+    exit 1
+  fi
+  if ! grep -Fq "${expected}" "${stderr_file}"; then
+    echo "FAIL FS-310-HDS-020-SDS-010-SMS-075: ${label} lacked the expected diagnostic" >&2
+    cat "${stderr_file}" >&2
+    rm -f "${stderr_file}"
+    exit 1
+  fi
+  rm -f "${stderr_file}"
+  pass "FS-310-HDS-020-SDS-010-SMS-075: ${label} fails closed"
+}
 
-pass "FS-310-HDS-020-SDS-010-SMS-075: incomplete native CPM authority fails closed"
+negative_case no-authority "RENDERER_LOCAL_POLICY_AUTHORITY" "a runtime forward without canonical authority"
+negative_case missing-mode "translationMode" "a canonical tuple without a translation decision"
+
+pass "FS-310-HDS-020-SDS-010-SMS-075: canonical public-ingress materialization verified"
