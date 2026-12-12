@@ -36,8 +36,8 @@ let
   # vhost-net NICs cannot use `-nic`/`-netdev bridge` (qemu rejects vhost and
   # queues there), so they render as `-netdev tap` + `-device` with mq and the
   # tap must be reported for bridge attachment. The adapter name is a binding
-  # fact (SMS-130): the fixture states it instead of expecting the renderer to
-  # compose `tap-<nicId>` for the binding.
+  # fact (FS-982-HDS-010-SDS-010-SMS-130): the fixture states it instead of
+  # expecting the renderer to compose `tap-<nicId>` for the binding.
   vhostNic = (nic "wan" "fixture-bridge-vhost" "52:54:00:12:34:58") // {
     vhost = true;
     queues = 4;
