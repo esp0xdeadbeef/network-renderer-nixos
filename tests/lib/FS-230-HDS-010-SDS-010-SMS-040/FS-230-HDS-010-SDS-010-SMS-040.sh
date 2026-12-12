@@ -50,12 +50,27 @@ result="$({ REPO_ROOT="${repo_root}" nix eval --impure --json --expr '
     pairs = normalize rule;
     renderRuleset = import (root + "/s88/ControlModule/firewall/emission/render-ruleset.nix") { inherit lib; };
     ruleset = renderRuleset { forwardPairs = pairs; };
-    explicitRules = import (root + "/s88/ControlModule/firewall/policy/explicit-forwarding.nix") {
-      inherit lib;
-      escapeComment = value: value;
-      forwardingIntent.normalizedExplicitForwardPairs = pairs;
+    explicitRuleset = import (root + "/s88/ControlModule/firewall/default.nix") { inherit lib; } {
+      cpm = { };
+      interfaces = {
+        ppp0 = { renderedIfName = "ppp0"; sourceKind = "wan"; };
+        core = { renderedIfName = "core"; sourceKind = "p2p"; };
+      };
+      runtimeTarget = { };
+      unitName = "core";
+      canonicalCollections = {
+        canonicalFirewallRules = {
+          target = "fs230-sms040";
+          forwardPairs = pairs;
+          inputPairs = [ ];
+          natInterfaces4 = [ ];
+          nat4SourcePrefixes = [ ];
+          nat6Interfaces = [ ];
+          nat6SourcePrefixes = [ ];
+          runtimeAddressSets = { };
+        };
+      };
     };
-    explicitRuleset = renderRuleset { forwardRules = explicitRules; };
     candidatesFor = values:
       import (root + "/s88/ControlModule/render/container-networks/runtime-destination-forwarding.nix") {
         inherit lib;
@@ -175,7 +190,7 @@ full_row_result="$({ REPO_ROOT="${repo_root}" nix eval --impure --json --expr '
     exactProtectedRuleFor = name:
       let ruleset = rulesetFor name;
       in
-      lib.hasInfix "ip6 daddr ::/128 meta nfproto ipv6 meta l4proto udp udp dport { 4242 } accept comment \"${relationId}-udp-4242\"" ruleset
+      lib.hasInfix "ip6 daddr ::/128 meta nfproto ipv6 meta l4proto udp udp dport { 4242 } accept comment \"${relationId}: exact public ingress\"" ruleset
       && !(lib.hasInfix "tcp dport { 4242 }" ruleset);
     noTranslationFor = name:
       let
