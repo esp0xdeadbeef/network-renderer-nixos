@@ -66,7 +66,11 @@ report="$(REPO_ROOT="${repo_root}" nix eval --impure --json --expr '
         (rule:
           (rule.Family or null) == (if selector.family == 4 then "ipv4" else "ipv6")
           && (rule.From or null) == selector.sourcePrefix
-          && (rule.To or null) == selector.destinationPrefix
+          # The canonical plan states the source scope; the destination is
+          # carried by the relation route (renderedRouteFor) and the modeled
+          # firewall tuple. The renderer must not invent a To= the plan does
+          # not publish.
+          && !(rule ? To)
           && (rule.IncomingInterface or null) == selector.incomingInterface
           && (rule.Priority or null) == selector.priority
           && (rule.Table or null) == selector.tableId
