@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# GAMP-ID: FS-260-HDS-010-SDS-010-SMS-010
 # GAMP-ID: FS-460-HDS-010-SDS-010-SMS-050
 # GAMP-ID: FS-370-HDS-010-SDS-010-SMS-120
 # LAB-SMT-ID: LAB-SMT-011
@@ -8,6 +9,8 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${repo_root}/tests/lib/test-common.sh"
 
+# FS-260: the overlay core is a remote-egress endpoint, so its exit is the
+# modeled overlay relation and it keeps the local tenant's return path.
 # FS-460: the overlay core (site-b's b-router-core-nebula) must keep the local
 # hostile tenant's return path. The overlay terminates there, the tenant owns a
 # runtime delegated prefix, and the return route is a runtime install (the
