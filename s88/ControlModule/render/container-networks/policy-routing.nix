@@ -152,6 +152,7 @@ let
           "both";
     }
     // lib.optionalAttrs (builtins.isString (rule.from or null)) { From = rule.from; }
+    // lib.optionalAttrs (builtins.isString (rule.to or null)) { To = rule.to; }
     // (if omitIif then { } else { IncomingInterface = renderedInterfaceNames.${modelKey}; })
     // lib.optionalAttrs (builtins.isBool (rule.invert or null)) { InvertRule = rule.invert; }
     // lib.optionalAttrs (builtins.isInt (rule.suppressPrefixLength or null)) {
