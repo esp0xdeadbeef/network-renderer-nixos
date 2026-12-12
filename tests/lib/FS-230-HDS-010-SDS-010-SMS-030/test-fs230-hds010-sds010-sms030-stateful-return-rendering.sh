@@ -45,10 +45,23 @@ nix_eval_true_or_fail "FS-230-HDS-010-SDS-010-SMS-030 renderer stateful-return r
             };
           };
 
-          renderFor = rules: import (repoRoot + "/s88/ControlModule/firewall/policy/explicit-forwarding.nix") {
-            inherit lib;
-            escapeComment = value: value;
-            forwardingIntent = { normalizedExplicitForwardPairs = pairsFor rules; };
+          renderFor = rules: import (repoRoot + "/s88/ControlModule/firewall/default.nix") { inherit lib; } {
+            cpm = { };
+            interfaces = { };
+            runtimeTarget = { };
+            unitName = "policy";
+            canonicalCollections = {
+              canonicalFirewallRules = {
+                target = "fs230-sms030";
+                forwardPairs = pairsFor rules;
+                inputPairs = [ ];
+                natInterfaces4 = [ ];
+                nat4SourcePrefixes = [ ];
+                nat6Interfaces = [ ];
+                nat6SourcePrefixes = [ ];
+                runtimeAddressSets = { };
+              };
+            };
           };
 
           # CPM relation-reverse record shape (src/cpm/firewall-intent/rules/policy.nix):
@@ -88,22 +101,30 @@ nix_eval_true_or_fail "FS-230-HDS-010-SDS-010-SMS-030 renderer stateful-return r
           statefulRules = renderFor [ statefulReverse ];
           distinctRules = renderFor [ distinctReverse ];
 
+          ruleLineFor =
+            ruleset: relationId:
+            builtins.filter
+              (line: lib.hasInfix ("comment \"" + relationId + "\"") line)
+              (lib.splitString "\n" ruleset);
+          statefulLine = ruleLineFor statefulRules "allow-wan-to-dmz-nebula";
+          distinctLine = ruleLineFor distinctRules "allow-dmz-nebula-to-wan-reverse-bounded";
+
           checks = {
             # 1. SN3 fails closed: no unconditional reverse accept is rendered.
             unsafeReverseFailsClosed = !negativeEval.success;
             # 2. Recovery A renders a connection-state return rule...
             statefulReverseHasCtState =
-              builtins.length statefulRules == 1
-              && lib.hasInfix "ct state established,related accept" (builtins.head statefulRules);
+              builtins.length statefulLine == 1
+              && lib.hasInfix "ct state established,related accept" (builtins.head statefulLine);
             # ... scoped to the reverse interface pair of the owned tuple.
             statefulReverseKeepsPair =
-              lib.hasInfix "iifname \"pol-upstream\" oifname \"pol-downstream\"" (builtins.head statefulRules);
+              builtins.length statefulLine == 1
+              && lib.hasInfix "iifname \"pol-upstream\" oifname \"pol-downstream\"" (builtins.head statefulLine);
             # 3. Recovery B renders the distinct bounded relation as an
             #    ordinary forward rule under its own relation identity.
             distinctReverseRendered =
-              builtins.length distinctRules == 1
-              && lib.hasInfix "allow-dmz-nebula-to-wan-reverse-bounded" (builtins.head distinctRules)
-              && !(lib.hasInfix "ct state" (builtins.head distinctRules));
+              builtins.length distinctLine == 1
+              && !(lib.hasInfix "ct state" (builtins.head distinctLine));
             # 4. Unrecognized connection-state values fail closed.
             bogusConnectionStateFailsClosed = !bogusEval.success;
           };

@@ -159,11 +159,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797107275,
-        "narHash": "sha256-yBgfhIsi40n8pJIX3C1nFyblv8EpWwlDTyBdERd9fOU=",
+        "lastModified": 1797118170,
+        "narHash": "sha256-g7NGJYLJnAJzGi1ZDu3qAdnT3Fa/zDuzmE/kDdNekAU=",
         "owner": "esp0xdeadbeef",
         "repo": "network-control-plane-model",
-        "rev": "5507765a7a2dec35f52a577eed381a83e7ad3bbf",
+        "rev": "eeffb41dca17d348dfb7caf2d082198014cae9cb",
         "type": "github"
       },
       "original": {
