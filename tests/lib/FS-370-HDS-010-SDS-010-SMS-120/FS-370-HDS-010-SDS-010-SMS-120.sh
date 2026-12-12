@@ -642,6 +642,7 @@ echo ""
 echo "--- Predicate 6: Source code completeness ---"
 
 # Verify the key implementation files exist
+all_files_present=true
 declare -A required_files=(
   ["policy-routing/rules.nix"]="ip rule generation"
   ["policy-routing/raw-routes.nix"]="route candidate assembly"
