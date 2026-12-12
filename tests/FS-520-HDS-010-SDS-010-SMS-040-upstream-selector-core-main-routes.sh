@@ -98,54 +98,91 @@ run_case() {
                 (builtins.filter (badPolicyLaneDefault networkName) (network.routes or [ ])))
             networks
         );
-        hasDefaultVia =
-          renderedName: gateway:
+        modelTarget = "c-router-upstream-selector";
+        modeledRoutesForDst =
+          destination: family: model.routesForDst modelTarget destination family;
+        routeInterfaceName =
+          route: "10-" + (route.runtimeIfName or route.interface or "");
+        # A modeled route is materialized only when it lands on the interface and in
+        # the table the canonical record names. Searching a table across every
+        # interface cannot tell "core carries this" from "something carries this in
+        # the core table", which is how the old assertions passed while `core` had
+        # nothing.
+        routeIsCarried =
+          route:
+          let
+            renderedRoutes = (networks.${routeInterfaceName route} or { }).routes or [ ];
+            normalized = model.normalizeAddress;
+          in
           builtins.any
-            (route: isDefault route && (route.Gateway or null) == gateway)
-            (routesForInterface renderedName (tableForInterface renderedName));
-        hasRoute = 
-          renderedName: destination:
-          builtins.any
-            (route: (route.Destination or null) == destination)
-            (routesForInterface renderedName (tableForInterface renderedName));
-        hasRouteVia =
-          renderedName: destination: gateway:
-          builtins.any
-            (route:
-              model.normalizeAddress (route.Destination or null) == model.normalizeAddress destination
-              && model.normalizeAddress (route.Gateway or null) == model.normalizeAddress gateway)
-            (routesForInterface renderedName (tableForInterface renderedName));
-        # The modeled return leg for this container, restricted to the table the
-        # `core` interface itself carries -- the property the original predicates
-        # existed to prove.
+            (rendered:
+              normalized (rendered.Destination or null) == normalized (route.dst or null)
+              && (rendered.Table or null) == (route.tableId or null)
+              && normalized (rendered.Gateway or null)
+                == normalized (route.gateway or route.via or null))
+            renderedRoutes;
+        laneOf = route: (route.facts or { }).lane or { };
+        isPolicyLaneRoute =
+          route:
+          let
+            lane = laneOf route;
+          in
+          (lane.access or null) != null || (lane.kind or null) == "access-uplink";
+        routesOnInterface =
+          interfaceName: routes:
+          builtins.filter
+            (route: (route.runtimeIfName or route.interface or null) == interfaceName)
+            routes;
         coreCarriesModeled =
           destination: family:
           let
-            modeled = builtins.filter
-              (route: (route.tableId or null) == tableForInterface "core")
-              (model.routesForDst "c-router-upstream-selector" destination family);
+            modeled = routesOnInterface "core" (modeledRoutesForDst destination family);
           in
-          modeled != [ ]
-          && builtins.all
-            (route: hasRouteVia "core" (route.dst or null) (route.gateway or route.via or null))
-            modeled;
+          modeled != [ ] && builtins.all routeIsCarried modeled;
+        # FS-520-HDS-010-SDS-010-SMS-040: a tenant destination is returned by the
+        # policy-facing lane that owns its next hop. The model deliberately keeps
+        # tenant prefixes off the core-facing interface (only the lane default
+        # belongs there), so a correct assertion is that the modeled lane routes
+        # render on the lane interface and not on `core`.
+        policyLaneCarriesModeled =
+          destination: family:
+          let
+            routes = modeledRoutesForDst destination family;
+            modeledLanes = builtins.filter isPolicyLaneRoute routes;
+          in
+          modeledLanes != [ ]
+          && builtins.all routeIsCarried modeledLanes
+          && routesOnInterface "core" routes == [ ];
+        policyOnlyRoutes = builtins.filter (route: route.policyOnly or false) (
+          model.routesFor modelTarget
+        );
         coreModeledRouteCount = builtins.length (
-          builtins.filter
-            (route: (route.tableId or null) == tableForInterface "core")
-            (model.routesFor "c-router-upstream-selector")
+          routesOnInterface "core" (model.routesFor modelTarget)
         );
         exampleReturnRouteChecks =
           if label != "example" then
             { }
           else
             {
-              core_returns_sitec_dmz_prefix_v4 = coreCarriesModeled "10.90.10.0/24" 4;
+              policy_lane_returns_sitec_dmz_prefix_v4 =
+                policyLaneCarriesModeled "10.90.10.0/24" 4;
+              policy_lane_returns_sitec_dmz_prefix_v6 =
+                policyLaneCarriesModeled "fd42:dead:cafe:10::/64" 6;
               # The modeled access transit is the /31 (and its /127) the core shares
               # with the downstream selector, carried on-link in the table of the core.
               core_returns_sitec_dmz_access_transit_v4 = coreCarriesModeled "10.80.0.4/31" 4;
-              core_returns_sitec_dmz_prefix_v6 = coreCarriesModeled "fd42:dead:cafe:10::/64" 6;
               core_returns_sitec_dmz_access_transit_v6 = coreCarriesModeled "fd42:dead:cafe:1000::4/127" 6;
               core_routes_are_non_vacuous = coreModeledRouteCount > 0;
+              # Every policy-only route the model publishes is installed in the
+              # policy table the model names, never in the main table.
+              policy_only_routes_use_modeled_policy_tables =
+                policyOnlyRoutes != [ ]
+                && builtins.all
+                  (route:
+                    builtins.isInt (route.tableId or null)
+                    && (route.tableId or null) != 254
+                    && routeIsCarried route)
+                  policyOnlyRoutes;
             };
         checks = {
           at_least_one_core_interface_rendered = coreNetworks != { };
