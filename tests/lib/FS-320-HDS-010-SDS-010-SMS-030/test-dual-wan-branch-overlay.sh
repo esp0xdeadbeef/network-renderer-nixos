@@ -163,7 +163,7 @@ run_one() {
                 lib.hasInfix "type filter hook input priority filter; policy drop;" rules
                 && lib.hasInfix "iifname \"lo\" accept" rules
                 && lib.hasInfix "type filter hook forward priority filter; policy drop;" rules
-                && lib.hasInfix "type filter hook output priority filter; policy accept;" rules
+                && lib.hasInfix "type filter hook output priority filter; policy drop;" rules
                 && !lib.hasInfix "iifname \"ens3\" oifname \"overlay-west\" accept comment \"core-lan-to-overlay\"" rules
                 && !lib.hasInfix "iifname \"overlay-west\" oifname \"ens3\" accept comment \"core-overlay-to-lan\"" rules
                 && !lib.hasInfix "oifname { \"ens3\", \"overlay-west\" }" rules
