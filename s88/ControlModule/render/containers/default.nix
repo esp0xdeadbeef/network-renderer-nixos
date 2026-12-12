@@ -5,14 +5,8 @@
 
   canonicalSites ? { },
 
-  # FS-310-HDS-040-SDS-010-SMS-101: the ordered policy rule plan the producer
-  # publishes. Projected per target below and handed to the policy-routing
-  # module, which maps it one-to-one into `[RoutingPolicyRule]` instead of
-  # building rules -- policy is the model's, not the renderer's.
   canonicalPolicyRules ? [ ],
 
-  # FS-310-HDS-010-SDS-010-SMS-110: the published firewall rule set, sliced per
-  # target below exactly as the policy plan is.
   canonicalFirewallRules ? [ ],
 
   canonicalRuntimeTargets ? { },
@@ -59,9 +53,7 @@ let
         canonicalSites
         ;
       uplinks = inputs.uplinks;
-      # THE TARGET OWN SLICE: a filter over a published collection, the same
-      # operation `canonicalRoutes` gets. An absent slice stays `null`, and the
-      # firewall module fails closed on it when the target needs one.
+
       canonicalFirewallRules =
         let
           runtimeTargetName =
@@ -74,13 +66,18 @@ let
               null;
           mine =
             if runtimeTargetName == null then
-              [ ]
+              null
+            else if builtins.isAttrs canonicalFirewallRules then
+              canonicalFirewallRules.${runtimeTargetName} or null
             else
-              builtins.filter (
-                entry: builtins.isAttrs entry && (entry.target or null) == runtimeTargetName
-              ) canonicalFirewallRules;
+              let
+                matches = builtins.filter (
+                  entry: builtins.isAttrs entry && (entry.target or null) == runtimeTargetName
+                ) canonicalFirewallRules;
+              in
+              if matches == [ ] then null else builtins.head matches;
         in
-        if mine == [ ] then null else builtins.head mine;
+        mine;
     };
 
   alarmModelForRenderedModel =
@@ -101,34 +98,24 @@ let
   runtimeTargetByContainer =
     let
       targets = canonicalRuntimeTargets.targets or [ ];
-      byName =
-        nameOf:
-        builtins.listToAttrs (
-          builtins.concatMap (
-            target:
-            let
-              name = nameOf target;
-            in
-            if builtins.isString name && name != "" then
-              [
-                {
-                  inherit name;
-                  value = target;
-                }
-              ]
-            else
-              [ ]
-          ) targets
-        );
-      # A runtime target publishes the deployment container name as `target`
-      # and the model's node name as `logicalNode.name`. Key both: production
-      # hosts often prefix the container name, and a lookup that only knows the
-      # logical name leaves the container without its canonical target (and
-      # therefore without its firewall slice). The deployment name wins on a
-      # collision because it is the identity the host actually used.
     in
-    byName (target: (target.logicalNode or { }).name or null)
-    // byName (target: target.target or null);
+    builtins.listToAttrs (
+      builtins.concatMap (
+        target:
+        let
+          name = (target.logicalNode or { }).name or null;
+        in
+        if builtins.isString name && name != "" then
+          [
+            {
+              inherit name;
+              value = target;
+            }
+          ]
+        else
+          [ ]
+      ) targets
+    );
 
   emitContainer =
     deploymentHostName: containerName: model:
@@ -198,7 +185,12 @@ let
           ;
         uplinks = inputs.uplinks;
         wanUplinkName = inputs.wanUplinkName;
-        inherit canonicalRoutes canonicalForwarding canonicalPolicyRules canonicalFirewallRules;
+        inherit
+          canonicalRoutes
+          canonicalForwarding
+          canonicalPolicyRules
+          canonicalFirewallRules
+          ;
       }
     );
 
