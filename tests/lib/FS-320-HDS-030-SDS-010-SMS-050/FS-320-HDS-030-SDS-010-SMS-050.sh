@@ -6,8 +6,8 @@
 # connected peer routes the canonical bundle publishes, and the renderer does not
 # build either the policy table or the connected route itself.
 #
-# The policy table and route obligations are model facts (FS-310-HDS-040-SDS-010-
-# SMS-101 and the canonical route collection). This focused module test binds a
+# The policy table and route obligations are model facts (FS-310-HDS-040-SDS-010-SMS-101
+# and the canonical route collection). This focused module test binds a
 # minimal canonical target to the renderer and proves:
 #   - the published /31 and /127 connected peer routes reach the selected table
 #     with the model's link scope;
