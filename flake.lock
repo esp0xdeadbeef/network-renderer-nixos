@@ -159,11 +159,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796785330,
-        "narHash": "sha256-vh3Rox6qPELf6JkZaPPCc0dQ1sMzRxI58ohnCKwXMIQ=",
+        "lastModified": 1797107252,
+        "narHash": "sha256-iIl1qT9Yn/2upQSHRSgenKlkQXqsuqOkP5RZ9AMM2KA=",
         "owner": "esp0xdeadbeef",
         "repo": "network-control-plane-model",
-        "rev": "54dc77109750cee23231d95841b2a449f596fbb7",
+        "rev": "37b019bde0360b2d4309950d1648ee8365283a6e",
         "type": "github"
       },
       "original": {
@@ -213,11 +213,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796785330,
-        "narHash": "sha256-vh3Rox6qPELf6JkZaPPCc0dQ1sMzRxI58ohnCKwXMIQ=",
+        "lastModified": 1797107252,
+        "narHash": "sha256-iIl1qT9Yn/2upQSHRSgenKlkQXqsuqOkP5RZ9AMM2KA=",
         "owner": "esp0xdeadbeef",
         "repo": "network-control-plane-model",
-        "rev": "54dc77109750cee23231d95841b2a449f596fbb7",
+        "rev": "37b019bde0360b2d4309950d1648ee8365283a6e",
         "type": "github"
       },
       "original": {
