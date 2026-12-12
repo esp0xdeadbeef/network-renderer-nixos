@@ -69,6 +69,16 @@ nix_eval_true_or_fail "provider-overlay-interface-not-materialized" env \
           (lib.hasInfix "0.0.0.0/0" body && !(lib.hasInfix " via " body))
           || (lib.hasInfix "::/0" body && !(lib.hasInfix " via " body));
         nftRules = evaluated.networking.nftables.ruleset or "";
+        # THE OVERLAY IS PROVIDER-CREATED; THE FIREWALL IS THE MODEL.
+        #
+        # This case used to require `iifname "nebula1" accept`, which the deleted
+        # `firewall/policy/core.nix` emitted as `allow-overlay-to-core`. That was
+        # renderer-local policy: FS-310-HDS-040-SDS-010-SMS-101 makes
+        # canonicalFirewallRules the only firewall authority, and the modeled
+        # collection for this target authorizes only the delegated-public-egress
+        # pair `upstream -> nebula1`. A blanket overlay input accept has no
+        # modeled authority (FS-310-HDS-010-SDS-010-SMS-110, FS-170), so it must
+        # stay absent rather than return as a renderer default.
         extraVethNames = builtins.attrNames (rendered.extraVeths or { });
         interfaceNames = builtins.attrNames (runtimeTarget.interfaces or { });
         hasOverlayName = name: lib.hasInfix "overlay" name || lib.hasInfix "ovly" name;
@@ -80,7 +90,7 @@ nix_eval_true_or_fail "provider-overlay-interface-not-materialized" env \
         && builtins.length providerInterfaceServices >= 1
         && builtins.length providerPolicyRuleServices >= 2
         && !(builtins.any installsOnLinkDefault providerRouteServices)
-        && lib.hasInfix "iifname \"nebula1\" accept" nftRules
+        && !(lib.hasInfix "iifname \"nebula1\" accept" nftRules)
         # Stateful returns over the overlay are authorized once for the forward
         # chain (ct state established,related accept) rather than per interface
         # pair; the directional accept rule below still pins the overlay path.
