@@ -76,6 +76,7 @@ let
 
   runtimeTarget = {
     role = "access";
+    target = "access-cohost";
 
     enterprise = "mini";
     site = "layout";
@@ -185,6 +186,54 @@ let
     canonicalSites.byEnterprise.mini.layout = site;
     canonicalForwarding = { };
     canonicalRuntimeTargets = { };
+    # FS-310-HDS-010-SDS-010-SMS-110: the firewall rules are a canonical
+    # collection, sliced by target. The layout test states each co-located
+    # tenant's policy as its own pair so role identity is what is proven, not
+    # a renderer-reconstructed rule built from forwardingIntent.
+    canonicalFirewallRules = [
+      {
+        target = "access-cohost";
+        forwardPairs = [
+          {
+            iifname = "tenant-client";
+            oifname = "uplink-testnet";
+            action = "accept";
+            comment = "${traceId}__client-allow";
+          }
+          {
+            iifname = "tenant-mgmt";
+            oifname = "uplink-testnet";
+            action = "deny";
+            comment = "${traceId}__mgmt-deny";
+          }
+        ];
+        inputPairs = [ ];
+        natInterfaces4 = [ ];
+        nat6Interfaces = [ ];
+        runtimeAddressSets = { };
+      }
+      {
+        target = "edge-cohost";
+        forwardPairs = [
+          {
+            iifname = "tenant-fw-mgmt";
+            oifname = "uplink-testnet";
+            action = "deny";
+            comment = "${traceId}__ch3-firewall-deny";
+          }
+          {
+            iifname = "tenant-dns-direct";
+            oifname = "uplink-testnet";
+            action = "deny";
+            comment = "${traceId}__ch3-dns-deny";
+          }
+        ];
+        inputPairs = [ ];
+        natInterfaces4 = [ ];
+        nat6Interfaces = [ ];
+        runtimeAddressSets = { };
+      }
+    ];
   };
 
   cpm = canonicalEnvelope // {
@@ -270,6 +319,7 @@ let
 
   ch3RuntimeTarget = {
     role = "edge";
+    target = "edge-cohost";
     enterprise = "mini";
     site = "layout";
     logicalNode = {

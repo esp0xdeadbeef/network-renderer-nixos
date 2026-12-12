@@ -1,251 +1,207 @@
 #!/usr/bin/env bash
 # GAMP-ID: FS-320-HDS-030-SDS-010-SMS-050
 # GAMP-SCOPE: software-module-test
-# Focused construction test: NixOS renderer per-interface policy routing table
-# connected peer routes with proto=kernel scope=link for all fabric nodes.
 #
-# SMS-050: Per-interface policy routing tables must include connected peer
-# /31 (IPv4) and /127 (IPv6) routes with proto=kernel scope=link for ALL
-# fabric chain nodes (policy, downstream-selector, upstream-selector).
-# Module shall REJECT non-existent interface references with diagnostic.
+# FS-320-HDS-030-SDS-010-SMS-050: per-interface policy routing tables carry the
+# connected peer routes the canonical bundle publishes, and the renderer does not
+# build either the policy table or the connected route itself.
+#
+# The policy table and route obligations are model facts (FS-310-HDS-040-SDS-010-
+# SMS-101 and the canonical route collection). This focused module test binds a
+# minimal canonical target to the renderer and proves:
+#   - the published /31 and /127 connected peer routes reach the selected table
+#     with the model's link scope;
+#   - the published policy rule reaches the realized ingress interface;
+#   - removing the published route or rule removes the rendered primitive (the
+#     renderer does not synthesize the obligation from the interface address);
+#   - an unscoped route does not acquire a link scope; and
+#   - a rule naming no modelled interface fails closed with a diagnostic naming it.
 set -euo pipefail
 
 repo_root="${SMS_TEST_REPO_ROOT:-$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)}"
+source "${repo_root}/tests/lib/test-common.sh"
+
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "${tmp_dir}"' EXIT
-all_checks_passed=true
-src_dir="${repo_root}/s88"
 
-echo "--- FS-320-HDS-030-SDS-010-SMS-050: Per-interface policy table connected peer routes ---"
-echo ""
+case_file="${tmp_dir}/case.nix"
+result_json="${tmp_dir}/result.json"
+stderr_file="${tmp_dir}/stderr.txt"
+negative_stderr="${tmp_dir}/negative.stderr"
 
-route_helpers_file="${src_dir}/ControlModule/render/container-networks/policy-routing/route-helpers.nix"
-raw_routes_file="${src_dir}/ControlModule/render/container-networks/policy-routing/raw-routes.nix"
+cat > "${case_file}" <<'NIX'
+let
+  repoRoot = builtins.getEnv "REPO_ROOT";
+  flake = builtins.getFlake ("path:" + repoRoot);
+  lib = flake.inputs.nixpkgs.lib;
 
-# Helper: extract a Nix function body by start-line pattern end end-line pattern
-extract_function_block() {
-  local file="$1"
-  local start_pattern="$2"
-  local end_pattern="$3"
-  local output="$4"
-  # Extract from start_pattern to end_pattern, then remove the end_pattern line
-  sed -n "/${start_pattern}/,/${end_pattern}/p" "${file}" | sed '$d' > "${output}" 2>/dev/null || true
+  target = "fixture-target";
+  requestedIif =
+    let value = builtins.getEnv "POLICY_IIF"; in
+    if value == "" then "p2p-a" else value;
+
+  iface = {
+    sourceKind = "p2p";
+    renderedIfName = "p2p-a";
+    runtimeIfName = "p2p-a";
+    containerInterfaceName = "p2p-a";
+    addresses = [ "10.0.0.1/31" "fd00::1/127" ];
+    addr4 = "10.0.0.1/31";
+    addr6 = "fd00::1/127";
+    backingRef = { kind = "p2p"; name = "p2p-a"; };
+    explicit = {
+      explicitLocalAdapter = false;
+      explicitWan = false;
+      explicitTransit = true;
+    };
+  };
+
+  containerModel = {
+    unitName = "upstream-selector";
+    containerName = "upstream-selector";
+    runtimeTarget = {
+      inherit target;
+      effectiveRuntimeRealization.interfaces = { p2p-a = iface; };
+    };
+    interfaces = { p2p-a = iface; };
+    site = { };
+  };
+
+  connectedRoutes = [
+    {
+      inherit target;
+      interface = "p2p-a";
+      runtimeIfName = "p2p-a";
+      dst = "10.0.0.0/31";
+      tableId = 2001;
+      family = 4;
+      facts = { scope = "link"; };
+    }
+    {
+      inherit target;
+      interface = "p2p-a";
+      runtimeIfName = "p2p-a";
+      dst = "fd00::/127";
+      tableId = 2001;
+      family = 6;
+      facts = { scope = "link"; };
+    }
+  ];
+
+  policyRules = [
+    {
+      inherit target;
+      priority = 1000;
+      table = 2001;
+      iif = requestedIif;
+      family = 4;
+    }
+  ];
+
+  unscopedRoutes = [
+    {
+      inherit target;
+      interface = "p2p-a";
+      runtimeIfName = "p2p-a";
+      dst = "10.9.9.0/31";
+      tableId = 2001;
+      family = 4;
+      facts = { };
+    }
+  ];
+
+  render = routes: rules: import (repoRoot + "/s88/ControlModule/render/container-networks.nix") {
+    inherit lib containerModel;
+    canonicalRoutes = routes;
+    canonicalPolicyRules = rules;
+    canonicalSites = { };
+    canonicalForwarding = { };
+    uplinks = { };
+    wanUplinkName = null;
+    forwardingIntent = null;
+    firewallRuleset = null;
+  };
+
+  base = render connectedRoutes policyRules;
+  withoutRoutes = render [ ] policyRules;
+  withoutPolicy = render connectedRoutes [ ];
+  unscoped = render unscopedRoutes policyRules;
+
+  networkOf = output: output.networks."10-p2p-a" or { };
+  routesOf = output: (networkOf output).routes or [ ];
+  rulesOf = output: (networkOf output).routingPolicyRules or [ ];
+
+  hasConnectedRoute =
+    dst:
+    builtins.any
+      (route:
+        (route.Destination or null) == dst
+        && (route.Scope or null) == "link"
+        && (route.Table or null) == 2001)
+      (routesOf base);
+
+  checks = {
+    v4_connected_peer_route_in_policy_table = hasConnectedRoute "10.0.0.0/31";
+    v6_connected_peer_route_in_policy_table = hasConnectedRoute "fd00::/127";
+    policy_rule_mapped_to_realized_interface =
+      builtins.any
+        (rule:
+          (rule.IncomingInterface or null) == "p2p-a"
+          && (rule.Table or null) == 2001
+          && (rule.Priority or null) == 1000)
+        (rulesOf base);
+
+    no_connected_route_without_canonical_route =
+      builtins.all (route: (route.Table or null) != 2001) (routesOf withoutRoutes);
+    no_policy_rule_without_canonical_plan = rulesOf withoutPolicy == [ ];
+    no_scope_invented_for_unscoped_route =
+      builtins.all
+        (route:
+          (route.Destination or null) != "10.9.9.0/31"
+          || (route.Scope or null) != "link")
+        (routesOf unscoped);
+  };
+
+  failed = builtins.filter (name: checks.${name} != true) (builtins.attrNames checks);
+in
+{
+  ok = failed == [ ];
+  inherit checks failed;
+  coverage = {
+    connectedRouteCount = builtins.length connectedRoutes;
+    policyRuleCount = builtins.length policyRules;
+    renderedRouteCount = builtins.length (routesOf base);
+    renderedPolicyRuleCount = builtins.length (rulesOf base);
+  };
 }
+NIX
 
-# ============================================================
-# Predicate 1: connectedP2pScopeRoutesForInterface emits proto=kernel AND scope=link
-# ============================================================
-echo "--- Predicate 1: connectedP2pScopeRoutesForInterface has proto=kernel + scope=link ---"
+nix_eval_json_or_fail \
+  "FS-320-HDS-030-SDS-010-SMS-050 canonical policy routes" \
+  "${result_json}" \
+  "${stderr_file}" \
+  env REPO_ROOT="${repo_root}" \
+    nix eval \
+      --extra-experimental-features 'nix-command flakes' \
+      --impure --json \
+      --file "${case_file}"
 
-scope_block="${tmp_dir}/scope-block.txt"
-extract_function_block "${route_helpers_file}" \
-  '^  connectedP2pScopeRoutesForInterface =' \
-  '^  connectedScopeRoutesForInterface =' \
-  "${scope_block}"
+assert_json_checks_ok "FS-320-HDS-030-SDS-010-SMS-050 canonical policy routes" "${result_json}"
 
-proto_ok=false
-scope_ok=false
-if grep -q 'proto = "kernel"' "${scope_block}" 2>/dev/null; then
-  echo "  OK: proto = \"kernel\" found in connectedP2pScopeRoutesForInterface"
-  proto_ok=true
-else
-  echo "FAIL: proto = \"kernel\" NOT found in connectedP2pScopeRoutesForInterface"
-  all_checks_passed=false
-fi
-
-if grep -q 'scope = "link"' "${scope_block}" 2>/dev/null; then
-  echo "  OK: scope = \"link\" found in connectedP2pScopeRoutesForInterface"
-  scope_ok=true
-else
-  echo "FAIL: scope = \"link\" NOT found in connectedP2pScopeRoutesForInterface"
-  all_checks_passed=false
-fi
-
-if ${proto_ok} && ${scope_ok}; then
-  echo "PASS: connectedP2pScopeRoutesForInterface has proto=kernel + scope=link"
-fi
-
-# ============================================================
-# Predicate 2: connectedP2pRoutesForInterface emits proto=kernel AND scope=link
-# ============================================================
-echo ""
-echo "--- Predicate 2: connectedP2pRoutesForInterface has proto=kernel + scope=link ---"
-
-p2p_block="${tmp_dir}/p2p-block.txt"
-extract_function_block "${route_helpers_file}" \
-  '^  connectedP2pRoutesForInterface =' \
-  '^  connectedP2pScopeRoutesForInterface =' \
-  "${p2p_block}"
-
-p2p_proto_ok=false
-p2p_scope_ok=false
-if grep -q 'proto = "kernel"' "${p2p_block}" 2>/dev/null; then
-  echo "  OK: proto = \"kernel\" found in connectedP2pRoutesForInterface"
-  p2p_proto_ok=true
-else
-  echo "FAIL: proto = \"kernel\" NOT found in connectedP2pRoutesForInterface"
-  all_checks_passed=false
-fi
-
-if grep -q 'scope = "link"' "${p2p_block}" 2>/dev/null; then
-  echo "  OK: scope = \"link\" found in connectedP2pRoutesForInterface"
-  p2p_scope_ok=true
-else
-  echo "FAIL: scope = \"link\" NOT found in connectedP2pRoutesForInterface"
-  all_checks_passed=false
-fi
-
-if ${p2p_proto_ok} && ${p2p_scope_ok}; then
-  echo "PASS: connectedP2pRoutesForInterface has proto=kernel + scope=link"
-fi
-
-# ============================================================
-# Predicate 3: Fail-closed guard for non-existent interface
-# ============================================================
-echo ""
-echo "--- Predicate 3: Fail-closed guard rejects non-existent interface ---"
-
-guard_count=$(grep -c 'interfaces ?' "${route_helpers_file}" 2>/dev/null; true)
-guard_count=$(echo "${guard_count}" | tr -d '[:space:]')
-if [[ -z "${guard_count}" ]]; then guard_count=0; fi
-if [[ "${guard_count}" -ge 1 ]]; then
-  echo "  OK: interfaces-existence guard found (${guard_count} occurrence(s))"
-
-  # Verify the throw diagnostic names the unresolved interface
-  if grep -q 'non-existent interface\|does not exist in the current layout' "${route_helpers_file}" 2>/dev/null; then
-    echo "  OK: Diagnostic names non-existent interface in throw message"
-    echo "PASS: Fail-closed guard rejects non-existent interface with diagnostic"
-  else
-    echo "FAIL: No diagnostic for non-existent interface in throw message"
-    all_checks_passed=false
-  fi
-else
-  echo "FAIL: No interfaces-existence guard found in route-helpers.nix"
-  all_checks_passed=false
-fi
-
-# ============================================================
-# Predicate 4: policyConnectedRoutes block exists (policy node coverage)
-# ============================================================
-echo ""
-echo "--- Predicate 4: Policy node connected peer route coverage ---"
-
-if grep -q 'policyConnectedRoutes' "${raw_routes_file}" 2>/dev/null; then
-  echo "  OK: policyConnectedRoutes block found in raw-routes.nix"
-
-  # Extract the policyConnectedRoutes block
-  policy_block="${tmp_dir}/policy-block.txt"
-  extract_function_block "${raw_routes_file}" \
-    '^  policyConnectedRoutes =' \
-    '^  upstreamCoreConnectedRoutes =' \
-    "${policy_block}"
-
-  if grep -q 'connectedP2pScopeRoutesForInterface' "${policy_block}" 2>/dev/null; then
-    echo "  OK: policyConnectedRoutes calls connectedP2pScopeRoutesForInterface"
-  else
-    echo "FAIL: policyConnectedRoutes does not call connectedP2pScopeRoutesForInterface"
-    all_checks_passed=false
-  fi
-
-  # Verify it's wired into sourceRoutes
-  if grep -A 35 '^  sourceRoutes =' "${raw_routes_file}" | grep -q 'policyConnectedRoutes' 2>/dev/null; then
-    echo "  OK: policyConnectedRoutes wired into sourceRoutes assembly"
-    echo "PASS: Policy node has per-interface connected peer route coverage"
-  else
-    echo "FAIL: policyConnectedRoutes NOT wired into sourceRoutes"
-    all_checks_passed=false
-  fi
-else
-  echo "FAIL: policyConnectedRoutes block NOT found in raw-routes.nix"
-  all_checks_passed=false
-fi
-
-# ============================================================
-# Predicate 5: upstreamCoreConnectedRoutes block exists (upstream-selector core coverage)
-# ============================================================
-echo ""
-echo "--- Predicate 5: Upstream-selector core connected peer route coverage ---"
-
-if grep -q 'upstreamCoreConnectedRoutes' "${raw_routes_file}" 2>/dev/null; then
-  echo "  OK: upstreamCoreConnectedRoutes block found in raw-routes.nix"
-
-  # Verify it's wired into sourceRoutes
-  if grep -A 35 '^  sourceRoutes =' "${raw_routes_file}" | grep -q 'upstreamCoreConnectedRoutes' 2>/dev/null; then
-    echo "  OK: upstreamCoreConnectedRoutes wired into sourceRoutes assembly"
-    echo "PASS: Upstream-selector core has per-interface connected peer route coverage"
-  else
-    echo "FAIL: upstreamCoreConnectedRoutes NOT wired into sourceRoutes"
-    all_checks_passed=false
-  fi
-else
-  echo "FAIL: upstreamCoreConnectedRoutes block NOT found in raw-routes.nix"
-  all_checks_passed=false
-fi
-
-# ============================================================
-# Predicate 6: downstreamSelectorReturnConnectedRoutes still present
-# ============================================================
-echo ""
-echo "--- Predicate 6: Downstream-selector coverage preserved ---"
-
-if grep -q 'downstreamSelectorReturnConnectedRoutes' "${raw_routes_file}" 2>/dev/null; then
-  echo "  OK: downstreamSelectorReturnConnectedRoutes block still present in raw-routes.nix"
-  echo "PASS: Downstream-selector coverage preserved"
-else
-  echo "FAIL: downstreamSelectorReturnConnectedRoutes missing from raw-routes.nix"
-  all_checks_passed=false
-fi
-
-# ============================================================
-# Seeded Negative 1: Scanner detects missing proto=kernel
-# ============================================================
-echo ""
-echo "--- Seeded Negative 1: Would detect missing proto=kernel ---"
-
-fake_helpers="${tmp_dir}/fake-route-helpers.nix"
-cp "${route_helpers_file}" "${fake_helpers}"
-
-# Remove proto = "kernel" from the file
-sed -i 's/proto = "kernel";//g' "${fake_helpers}" 2>/dev/null || true
-
-proto_count=$(grep -c 'proto = "kernel"' "${fake_helpers}" 2>/dev/null; true)
-# Strip any whitespace/newlines
-proto_count=$(echo "${proto_count}" | tr -d '[:space:]')
-if [[ -z "${proto_count}" ]]; then proto_count=0; fi
-if [[ "${proto_count}" -eq 0 ]]; then
-  echo "PASS: Seeded negative — scanner detects absent proto=kernel (0 matches in stripped file)"
-else
-  echo "FAIL: Seeded negative — proto=kernel still found after removal (${proto_count} matches)"
-  all_checks_passed=false
-fi
-
-# ============================================================
-# Seeded Negative 2: Scanner detects missing policy coverage
-# ============================================================
-echo ""
-echo "--- Seeded Negative 2: Would detect missing policy node coverage ---"
-
-fake_raw="${tmp_dir}/fake-raw-routes.nix"
-cp "${raw_routes_file}" "${fake_raw}"
-
-# Remove policyConnectedRoutes from the file
-sed -i '/policyConnectedRoutes/d' "${fake_raw}" 2>/dev/null || true
-
-if grep -q 'policyConnectedRoutes' "${fake_raw}" 2>/dev/null; then
-  echo "FAIL: Seeded negative — policyConnectedRoutes still found after removal"
-  all_checks_passed=false
-else
-  echo "PASS: Seeded negative — scanner detects absent policy node coverage (0 matches in stripped file)"
-fi
-
-# ============================================================
-# Report
-# ============================================================
-echo ""
-if ${all_checks_passed}; then
-  echo "PASS: FS-320-HDS-030-SDS-010-SMS-050 — Per-interface policy routing table connected peer routes have proto=kernel scope=link for all fabric nodes (policy, downstream-selector, upstream-selector) with fail-closed guard for non-existent interfaces."
-  exit 0
-else
-  echo "FAIL: FS-320-HDS-030-SDS-010-SMS-050 — one or more predicates failed."
+# Seeded negative: the rule names an ingress that no modelled interface realizes.
+if env REPO_ROOT="${repo_root}" POLICY_IIF="no-such-interface" \
+  nix eval \
+    --extra-experimental-features 'nix-command flakes' \
+    --impure --json \
+    --file "${case_file}" >/dev/null 2>"${negative_stderr}"; then
+  echo "FAIL FS-320-HDS-030-SDS-010-SMS-050: a policy rule naming no modelled interface rendered instead of failing closed" >&2
   exit 1
 fi
+
+grep -q "no-such-interface" "${negative_stderr}" || {
+  echo "FAIL FS-320-HDS-030-SDS-010-SMS-050: the unresolved-ingress failure does not name the token it could not resolve" >&2
+  sed 's/^/  /' "${negative_stderr}" >&2
+  exit 1
+}
+
+echo "PASS FS-320-HDS-030-SDS-010-SMS-050: canonical connected peer routes reach their policy table; the renderer does not construct the obligation."
