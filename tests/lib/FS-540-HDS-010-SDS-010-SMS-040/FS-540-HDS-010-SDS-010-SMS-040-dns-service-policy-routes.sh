@@ -151,7 +151,6 @@ nix_eval_json_or_fail \
         branchCoreNebulaRules = branchUpstreamNetworks."10-core-nebula".routingPolicyRules or [ ];
         branchHostileEwRules = branchUpstreamNetworks."10-pol-hostile-ew".routingPolicyRules or [ ];
         sitecClientRoutes = sitecNetworks."10-down-client".routes or [ ];
-        branchEwTable = policyTableFor branchNetworks "10-up-branch-ew";
         branchCoreNebulaTable = policyTableFor branchUpstreamNetworks "10-core-nebula";
         branchCoreIspTable = policyTableFor branchUpstreamNetworks "10-core-isp";
         branchBranchEwTable = policyTableFor branchUpstreamNetworks "10-pol-branch-ew";
@@ -163,7 +162,6 @@ nix_eval_json_or_fail \
         siteaAdminEwTable = policyTableFor siteaUpstreamNetworks "10-pol-adm-ew";
         siteaAdminWanTable = policyTableFor siteaUpstreamNetworks "10-pol-admin-a";
         siteaMgmtWanTable = policyTableFor siteaUpstreamNetworks "10-pol-mgmt-a";
-        siteaMgmtDownstreamTable = policyTableFor siteaPolicyNetworks "10-downstream-mgmt";
         siteaPolicyClientEwTable = policyTableFor siteaPolicyNetworks "10-up-cli-ew";
         sitecClientTable = policyTableFor sitecNetworks "10-down-client";
         # Every route the model assigns to this container is rendered, at the
@@ -177,9 +175,9 @@ nix_eval_json_or_fail \
         modeledRouteCount = containerName: builtins.length (model.routesFor containerName);
         checks = {
           branch_v4_dns_route =
-            hasRouteAnyNetwork branchNetworks "10.20.10.0/24" "10.50.0.13" branchEwTable;
+            modeledPath branchNetworks "b-router-policy" "10.20.10.0/24" 4;
           branch_v6_dns_route =
-            hasRouteAnyNetwork branchNetworks "fd42:dead:beef:10::/64" "fd42:dead:feed:1000:0:0:0:d" branchEwTable;
+            modeledPath branchNetworks "b-router-policy" "fd42:dead:beef:10::/64" 6;
           branch_dns_service_udp_rule =
             hasRuleLine [ "iifname \"down-branch\" oifname \"up-branch-ew\"" "meta l4proto udp udp dport { 53 } accept" "comment \"allow-branch-dns-to-sitea-mgmt-dns\"" ] branchPolicyRules;
           branch_dns_service_tcp_rule =
@@ -285,9 +283,9 @@ nix_eval_json_or_fail \
           sitea_mgmt_ew_branch_reachability_v6 =
             hasMainOrPolicyRoute siteaUpstreamNetworks "fd42:dead:feed:10::/64" "fd42:dead:beef:1000:0:0:0:10" siteaCoreNebulaTable;
           sitea_mgmt_downstream_dns_v4 =
-            hasRoute siteaMgmtRoutes "10.20.10.0/24" "10.10.0.26" siteaMgmtDownstreamTable;
+            modeledPath siteaPolicyNetworks "s-router-policy-only" "10.20.10.0/24" 4;
           sitea_mgmt_downstream_dns_v6 =
-            hasRoute siteaMgmtRoutes "fd42:dead:beef:0010:0000:0000:0000:0000/64" "fd42:dead:beef:1000:0:0:0:1a" siteaMgmtDownstreamTable;
+            modeledPath siteaPolicyNetworks "s-router-policy-only" "fd42:dead:beef:10::/64" 6;
           sitea_policy_client_ew_mgmt_dns_v4_absent =
             !(hasPolicyRoute siteaPolicyNetworks "10.20.10.0/24" "10.10.0.37" siteaPolicyClientEwTable);
           sitea_policy_client_ew_mgmt_dns_v6_absent =
