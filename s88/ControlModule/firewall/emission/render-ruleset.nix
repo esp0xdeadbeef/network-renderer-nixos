@@ -419,6 +419,17 @@ let
   inputPreamble = [
     (preambleEntry 0 "base-lo-accept" ''iifname "lo" accept'')
     (preambleEntry 1 "base-ct-established" "ct state established,related accept")
+    # FS-300 baseline: IPv6 neighbour discovery and router advertisement are
+    # link-local control traffic the host must answer before any modelled payload
+    # rule. This is the same platform baseline as `lo` and `ct established`, not
+    # a modelled allow: it names no interface pair and cannot widen forwarding
+    # policy. The old policy module carried it; the canonical-rule migration
+    # dropped it, leaving every IPv6 host unable to resolve its neighbours.
+    {
+      id = "allow-ipv6-nd-ra";
+      text = ''icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert } accept'';
+      label = "allow-ipv6-nd-ra";
+    }
   ];
 
   outputPreamble = [
