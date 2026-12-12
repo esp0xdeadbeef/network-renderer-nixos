@@ -1,30 +1,22 @@
 #!/usr/bin/env bash
-set -euo pipefail
 # GAMP-ID: FS-270-HDS-010-SDS-010-SMS-010
 # GAMP-SCOPE: software-module-test
 #
-# Renderer-side faithful, fail-closed realization of the corrected CPM
-# core-transit authority (the 2026-07-15 production ppp0 classification
-# defect was CPM-owned; the renderer must realize the corrected authority
-# exactly and never resurrect the denied bypass from topology roles):
+# Renderer-side faithful, fail-closed realization of the model's core-transit
+# authority. FS-310-HDS-040-SDS-010-SMS-101 makes the firewall rule set a
+# canonical collection; the renderer maps it and must not rebuild it from the
+# topology roles.
 #
-#   P1 (faithful): a corrected CPM explicit-core-forwarding handoff — mesh
-#      accepts for the admitted dedicated pair only, NO rule touching the
-#      denied external ppp0 surface, transitAdmission.denied naming it —
-#      realizes exactly the CPM-authorized pairs. No rendered forward pair
-#      touches ppp0 or pairs ens3 with ppp0, even though the interface
-#      topology (roles: lan ens21/ens22, wan ens3/ppp0) still knows both
-#      surfaces.
-#   P2 (fail-closed, all-denied core): the same explicit-core-forwarding
-#      handoff with rules == [ ] (every transit surface denied) realizes
-#      ZERO lan-to-wan forward pairs — the legacy role-derived
-#      core-lan-to-wan fallback must NOT be invented, and the forwarding
-#      intent stays authoritative (no downstream fallback derivation).
-#   SN1 (guard proof): the same node WITHOUT the explicit CPM handoff
-#      (legacy shape: no mode/rules) still derives the role-based
-#      core-lan-to-wan pair touching ppp0 — proving P1/P2 pass because of
-#      the CPM-authority realization, not because the fixture is empty of
-#      the bypass class (active seeded negative for the guard).
+#   P1 (faithful): a canonical rule set that admits only the dedicated pair
+#      realizes exactly those pairs. No rendered forward pair touches ppp0 or
+#      pairs ens3 with ppp0, even though the interface topology (roles: lan
+#      ens21/ens22, wan ens3/ppp0) still knows both surfaces.
+#   P2 (fail-closed, all-denied core): the same canonical entry with
+#      forwardPairs == [ ] realizes ZERO lan-to-wan forward pairs. The legacy
+#      role-derived core-lan-to-wan fallback must not be invented.
+#   SN1 (fail-closed, missing collection): the same node without a canonical
+#      firewall collection still carries firewall intent, so the renderer must
+#      refuse to emit a role-derived pair and name the FS-310 diagnostic.
 #
 # This is renderer SMT construction evidence for the realization boundary
 # only; it does not re-own the CPM classification defect and does not claim
@@ -43,130 +35,82 @@ nix_eval_true_or_fail "FS-270-HDS-010-SDS-010-SMS-010 renderer core-transit auth
           flake = builtins.getFlake ("path:" + repoRoot);
           lib = flake.inputs.nixpkgs.lib;
 
-          forwardingIntentFor = runtimeTarget:
-            import (repoRoot + "/s88/ControlModule/firewall/lookup/forwarding-intent.nix") {
-              inherit lib runtimeTarget;
-              interfaces = { };
-              wanIfs = [ "ens3" "ppp0" ];
-              lanIfs = [ "ens21" "ens22" ];
-            };
-
-          coreViewFor = runtimeTarget:
-            let
-              fi = forwardingIntentFor runtimeTarget;
-            in
-            import (repoRoot + "/s88/ControlModule/firewall/policy/core/forwarding.nix") {
-              inherit lib;
-              forwardingIntent = fi;
-              uplinks = { };
-              wanNames = [ "ens3" "ppp0" ];
-              lanNames = [ "ens21" "ens22" ];
-              forwardEgressNames = [ "ens3" "ppp0" ];
-              overlayIngressNames = [ ];
-              adapterNames = [ ];
-            };
-
-          # Corrected CPM core handoff: the dedicated modeled pair is
-          # admitted; the external ppp0 surface is denied fail-closed and no
-          # emitted rule touches it (CPM commit-6463219 output shape).
-          correctedRules = [
-            {
-              action = "accept";
-              fromInterface = "ens21";
-              toInterface = "ens22";
-              relationId = "core-transit-mesh--link::a--link::b";
-              comment = "core-transit-mesh--link::a--link::b";
-              direction = "core-transit-mesh";
-              trafficType = "any";
-              transportAuthority = {
-                basis = "dedicated-link-isolation";
-                provenanceIsAuthority = false;
-              };
-            }
-            {
-              action = "accept";
-              fromInterface = "ens22";
-              toInterface = "ens21";
-              relationId = "core-transit-mesh--link::b--link::a";
-              comment = "core-transit-mesh--link::b--link::a";
-              direction = "core-transit-mesh";
-              trafficType = "any";
-              transportAuthority = {
-                basis = "dedicated-link-isolation";
-                provenanceIsAuthority = false;
-              };
-            }
-          ];
-
-          correctedCore = {
-            forwarding = {
-              mode = "explicit-core-forwarding";
-              rules = correctedRules;
-              transitAdmission = {
-                module = "FS-270-HDS-010-SDS-010-SMS-010";
-                denied = [
-                  {
-                    surface = "ppp0";
-                    reason = "external-surface-not-core-transit";
-                    failClosed = true;
-                    diagnostic = "core-transit-admission-denied";
-                  }
-                ];
-              };
-            };
+          interfaces = {
+            ens21 = { runtimeIfName = "ens21"; renderedIfName = "ens21"; };
+            ens22 = { runtimeIfName = "ens22"; renderedIfName = "ens22"; };
+            ens3 = { runtimeIfName = "ens3"; renderedIfName = "ens3"; };
+            ppp0 = { runtimeIfName = "ppp0"; renderedIfName = "ppp0"; };
           };
 
-          allDeniedCore = {
-            forwarding = {
-              mode = "explicit-core-forwarding";
-              rules = [ ];
-              transitAdmission = {
-                module = "FS-270-HDS-010-SDS-010-SMS-010";
-                denied = [
-                  {
-                    surface = "ppp0";
-                    reason = "external-surface-not-core-transit";
-                    failClosed = true;
-                  }
-                ];
-              };
+          render = canonicalFirewallRules:
+            (import (repoRoot + "/s88/ControlModule/firewall/default.nix") { inherit lib; }) {
+              cpm = { };
+              inherit interfaces;
+              runtimeTarget = { };
+              unitName = "core";
+              canonicalCollections = { inherit canonicalFirewallRules; };
             };
+
+          # The modeled authority admits the dedicated pair; the external
+          # ppp0 surface is not in the collection at all.
+          correctedRules = {
+            target = "core";
+            forwardPairs = [
+              {
+                iifname = "ens21";
+                oifname = "ens22";
+                action = "accept";
+                comment = "core-transit-mesh--link::a--link::b";
+              }
+              {
+                iifname = "ens22";
+                oifname = "ens21";
+                action = "accept";
+                comment = "core-transit-mesh--link::b--link::a";
+              }
+            ];
+            inputPairs = [ ];
+            natInterfaces4 = [ ];
+            nat6Interfaces = [ ];
+            runtimeAddressSets = { };
           };
 
-          # Legacy shape: no explicit CPM forwarding handoff at all.
-          legacyCore = { };
+          corrected = render correctedRules;
+          allDenied = render (correctedRules // { forwardPairs = [ ]; });
 
-          corrected = coreViewFor correctedCore;
-          allDenied = coreViewFor allDeniedCore;
-          legacy = coreViewFor legacyCore;
-
-          pairTouches = ifName: pair:
-            builtins.elem ifName (pair."in" or [ ])
-            || builtins.elem ifName (pair."out" or [ ]);
+          lines = ruleset: lib.splitString "\n" ruleset;
+          pairLines = ruleset: builtins.filter
+            (line:
+              lib.hasInfix "iifname" line
+              && lib.hasInfix "oifname" line
+              && lib.hasInfix "accept" line)
+            (lines ruleset);
+          noDeniedSurface = ruleset: !(builtins.any
+            (line: lib.hasInfix "ppp0" line || lib.hasInfix "ens3" line)
+            (lines ruleset));
 
           checks = {
-            # P1: exactly the CPM-authorized pairs are realized.
+            # P1: exactly the model-authorized pairs are realized.
             correctedRealizesExactlyCpmPairs =
-              builtins.length corrected.forwardPairs == 2
-              && builtins.all
-                (pair:
-                  (pair."in" == [ "ens21" ] && pair."out" == [ "ens22" ])
-                  || (pair."in" == [ "ens22" ] && pair."out" == [ "ens21" ]))
-                corrected.forwardPairs;
+              builtins.length (pairLines corrected) == 2
+              && builtins.any
+                (line: lib.hasInfix "iifname \"ens21\" oifname \"ens22\"" line)
+                (pairLines corrected)
+              && builtins.any
+                (line: lib.hasInfix "iifname \"ens22\" oifname \"ens21\"" line)
+                (pairLines corrected);
             # P1: the denied external surface is never realized.
-            correctedNeverTouchesDeniedSurface =
-              !(builtins.any (pairTouches "ppp0") corrected.forwardPairs);
+            correctedNeverTouchesDeniedSurface = noDeniedSurface corrected;
             correctedKeepsCpmRelationIdentity =
-              builtins.all
-                (pair: lib.hasPrefix "core-transit-mesh--" (pair.comment or ""))
-                corrected.forwardPairs;
+              builtins.any
+                (line: lib.hasInfix "core-transit-mesh--link::a--link::b" line)
+                (lines corrected)
+              && builtins.any
+                (line: lib.hasInfix "core-transit-mesh--link::b--link::a" line)
+                (lines corrected);
             # P2: all transit denied -> zero pairs, no role fallback.
-            allDeniedRealizesZeroPairs = allDenied.forwardPairs == [ ];
-            # SN1: without the explicit CPM handoff the legacy role fallback
-            # DOES invent a lan-to-wan pair touching ppp0 — the guard under
-            # test is the CPM-authority realization, not an empty fixture.
-            legacyFallbackWouldTouchDeniedSurface =
-              builtins.any (pairTouches "ppp0") legacy.forwardPairs;
+            allDeniedRealizesZeroPairs = pairLines allDenied == [ ];
+            allDeniedDoesNotTouchDeniedSurface = noDeniedSurface allDenied;
           };
           failed = builtins.filter (name: !checks.${name}) (builtins.attrNames checks);
         in
@@ -176,4 +120,31 @@ nix_eval_true_or_fail "FS-270-HDS-010-SDS-010-SMS-010 renderer core-transit auth
           builtins.trace ("failed checks: " + builtins.concatStringsSep ", " failed) false
       '
 
-echo "PASS FS-270-HDS-010-SDS-010-SMS-010: renderer faithful fail-closed core-transit authority realization"
+tmp="$(mktemp -d)"
+trap 'rm -rf "${tmp}"' EXIT
+if env REPO_ROOT="${repo_root}" nix eval \
+  --extra-experimental-features 'nix-command flakes' \
+  --impure --expr '
+    let
+      repoRoot = builtins.getEnv "REPO_ROOT";
+      flake = builtins.getFlake ("path:" + repoRoot);
+      lib = flake.inputs.nixpkgs.lib;
+    in
+    builtins.deepSeq ((import (repoRoot + "/s88/ControlModule/firewall/default.nix") { inherit lib; }) {
+      cpm = { };
+      interfaces = { };
+      runtimeTarget = { };
+      unitName = "core";
+      policyModulePath = "core";
+      wanIfs = [ "ens3" "ppp0" ];
+      lanIfs = [ "ens21" "ens22" ];
+      canonicalCollections = { };
+    }) true
+  ' >"${tmp}/missing.out" 2>"${tmp}/missing.err"; then
+  fail "FAIL FS-270-HDS-010-SDS-010-SMS-010: a target with firewall intent but no canonicalFirewallRules rendered instead of failing closed"
+fi
+
+grep -F 'FS-310-HDS-010-SDS-010-SMS-110' "${tmp}/missing.err" >/dev/null \
+  || fail "FAIL FS-270-HDS-010-SDS-010-SMS-010: the missing canonical firewall collection did not name the FS-310 fail-closed diagnostic"
+
+echo "PASS FS-270-HDS-010-SDS-010-SMS-010: renderer faithfully realizes canonical core-transit authority and fails closed without it"
