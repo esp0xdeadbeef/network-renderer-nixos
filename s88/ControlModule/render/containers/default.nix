@@ -75,7 +75,15 @@ let
                   entry: builtins.isAttrs entry && (entry.target or null) == runtimeTargetName
                 ) canonicalFirewallRules;
               in
-              if matches == [ ] then null else builtins.head matches;
+              if matches == [ ] then
+                null
+              else if builtins.length matches == 1 then
+                builtins.head matches
+              else
+                throw ''
+                  FS-310-HDS-010-SDS-010-SMS-120: canonical firewall rules publish ${toString (builtins.length matches)} entries for runtime target '${runtimeTargetName}'.
+                    The renderer must not choose one by list order; the producer must publish one unambiguous record per target.
+                '';
         in
         mine;
     };
