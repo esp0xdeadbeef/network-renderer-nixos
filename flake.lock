@@ -572,11 +572,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796242471,
-        "narHash": "sha256-BvHmg5fDMP6jquazbV48IvZbbAMa3h1NOaBWRf0yQZs=",
+        "lastModified": 1797174924,
+        "narHash": "sha256-XBO/cEh3R5cIUNTYx0Ls5uflLeSb2HzjeA2/UU5yqus=",
         "owner": "esp0xdeadbeef",
         "repo": "network-renderer-access-endpoint-nixos",
-        "rev": "1807d2dade12096f1bc50d0a81d84290870c8387",
+        "rev": "64e3791de9d5bec146141d13ac16b2ea9a735b04",
         "type": "github"
       },
       "original": {
@@ -608,11 +608,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796242471,
-        "narHash": "sha256-BvHmg5fDMP6jquazbV48IvZbbAMa3h1NOaBWRf0yQZs=",
+        "lastModified": 1797174924,
+        "narHash": "sha256-XBO/cEh3R5cIUNTYx0Ls5uflLeSb2HzjeA2/UU5yqus=",
         "owner": "esp0xdeadbeef",
         "repo": "network-renderer-access-endpoint-nixos",
-        "rev": "1807d2dade12096f1bc50d0a81d84290870c8387",
+        "rev": "64e3791de9d5bec146141d13ac16b2ea9a735b04",
         "type": "github"
       },
       "original": {
@@ -640,11 +640,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796238554,
-        "narHash": "sha256-R4mMItxNXQ4BlUmiCZT7e1pP9l/rLnm6gf5YXv+rd44=",
+        "lastModified": 1797180458,
+        "narHash": "sha256-ZGhA1lDi+3ikJ614e0usYDtJ1ENs4BoZHFXIefXC6yg=",
         "owner": "esp0xdeadbeef",
         "repo": "network-renderer-containerlab-linux-backend",
-        "rev": "d1480b1f1bff7748a9400cd6dfe07896fd3fb823",
+        "rev": "410559895d1fc1febcaedef626f66b99a7966470",
         "type": "github"
       },
       "original": {
@@ -676,11 +676,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796238554,
-        "narHash": "sha256-R4mMItxNXQ4BlUmiCZT7e1pP9l/rLnm6gf5YXv+rd44=",
+        "lastModified": 1797180458,
+        "narHash": "sha256-ZGhA1lDi+3ikJ614e0usYDtJ1ENs4BoZHFXIefXC6yg=",
         "owner": "esp0xdeadbeef",
         "repo": "network-renderer-containerlab-linux-backend",
-        "rev": "d1480b1f1bff7748a9400cd6dfe07896fd3fb823",
+        "rev": "410559895d1fc1febcaedef626f66b99a7966470",
         "type": "github"
       },
       "original": {
