@@ -88,23 +88,37 @@ nix_eval_json_or_fail \
           builtins.any
             (line: builtins.all (fragment: lib.hasInfix fragment line) fragments)
             (rulesetLines ruleset);
-        rulePriority = rules: incomingInterface: table:
+        # The source-scoped pair is the FS-540 requester-lane fallback. A
+        # destination-scoped return pair (FS-370) may carry the same priority on
+        # its table and main-suppress rules; that pair is not the source fallback
+        # and must not be mistaken for it. Bind the main rule to the same source
+        # scope and family as the table rule that was selected.
+        tableRuleBeforeMainFallback = rules: incomingInterface: table:
           let
-            matches =
+            tableRules =
               builtins.filter
                 (rule:
                   (rule.IncomingInterface or null) == incomingInterface
                   && (rule.Table or null) == table
-                  && builtins.isInt (rule.Priority or null))
+                  && builtins.isInt (rule.Priority or null)
+                  && builtins.isString (rule.From or null))
                 rules;
+            tableRule = if tableRules == [ ] then null else builtins.head tableRules;
+            mainRules =
+              if tableRule == null then
+                [ ]
+              else
+                builtins.filter
+                  (rule:
+                    (rule.IncomingInterface or null) == incomingInterface
+                    && (rule.Table or null) == 254
+                    && builtins.isInt (rule.Priority or null)
+                    && (rule.From or null) == (tableRule.From or null)
+                    && (rule.Family or null) == (tableRule.Family or null))
+                  rules;
+            mainRule = if mainRules == [ ] then null else builtins.head mainRules;
           in
-            if matches == [ ] then null else (builtins.head matches).Priority;
-        tableRuleBeforeMainFallback = rules: incomingInterface: table:
-          let
-            tablePriority = rulePriority rules incomingInterface table;
-            mainPriority = rulePriority rules incomingInterface 254;
-          in
-            tablePriority != null && mainPriority != null && tablePriority < mainPriority;
+            tableRule != null && mainRule != null && tableRule.Priority < mainRule.Priority;
         policyTableFor = networks: networkName:
           let
             rules = networks.${networkName}.routingPolicyRules or [ ];
