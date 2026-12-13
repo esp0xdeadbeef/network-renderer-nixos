@@ -20,9 +20,7 @@
   natPostroutingRules6 ? [ ],
   clampMssInterfaces ? [ ],
   clampMssMtuByName ? { },
-  # FS-310-HDS-010-SDS-010-SMS-110: a rule whose address is learned at runtime
-  # names a set here instead of carrying an address. Accepted so a producer can
-  # state the deferral without the renderer inventing an address.
+
   runtimeAddressSets ? { },
 
   emit ? "ruleset",
@@ -138,11 +136,7 @@ let
     else
       {
         inherit family;
-        text =
-          if family == 6 then
-            "ip6 saddr ${prefix}"
-          else
-            "ip saddr ${prefix}";
+        text = if family == 6 then "ip6 saddr ${prefix}" else "ip saddr ${prefix}";
       };
 
   sourcePrefixMatches =
@@ -160,11 +154,7 @@ let
     else
       {
         inherit family;
-        text =
-          if family == 6 then
-            "ip6 daddr ${prefix}"
-          else
-            "ip daddr ${prefix}";
+        text = if family == 6 then "ip6 daddr ${prefix}" else "ip daddr ${prefix}";
       };
 
   destinationPrefixMatches =
@@ -188,21 +178,24 @@ let
       throw "FS-230-HDS-010-SDS-010-SMS-040: runtime IPv6 destination must be one protected /128 source with no static destination"
     else
 
-      [ { family = 6; text = "ip6 daddr ::/128"; } ];
+      [
+        {
+          family = 6;
+          text = "ip6 daddr ::/128";
+        }
+      ];
 
   familiesOfPair =
     pair:
     let
       staticFamilies = map prefixFamilyOf (
-        builtins.filter
-          (
-            value:
-            let
-              prefix = if builtins.isString value then value else value.prefix or "";
-            in
-            builtins.isString prefix && prefix != ""
-          )
-          (asList (pair.sourcePrefixes or [ ]) ++ asList (pair.destinationPrefixes or [ ]))
+        builtins.filter (
+          value:
+          let
+            prefix = if builtins.isString value then value else value.prefix or "";
+          in
+          builtins.isString prefix && prefix != ""
+        ) (asList (pair.sourcePrefixes or [ ]) ++ asList (pair.destinationPrefixes or [ ]))
       );
       runtimeFamilies = if asList (pair.destinationRuntimeAddresses or [ ]) == [ ] then [ ] else [ 6 ];
     in
@@ -316,13 +309,6 @@ let
       sourceMatches = sourcePrefixMatches pair;
       destinationMatches = destinationPrefixMatches pair;
 
-      # ICMP CANNOT STAY FAMILY-NEUTRAL. A model match may say
-      # `{ family = "any"; proto = "icmp"; }`, but nft has two spellings,
-      # `ip protocol icmp` and `ip6 nexthdr ipv6-icmp`. Choosing one
-      # independently of the pair's stated prefix produced an unparseable
-      # `ip6 saddr ... ip protocol icmp` (s-router-nixos nftables-rules).
-      # Resolve family-neutral matches against the pair's prefix families,
-      # and combine source/destination/raw matches only within one family.
       rawMatchesFor =
         family:
         if pair ? matches && builtins.isList pair.matches && pair.matches != [ ] then
@@ -345,10 +331,7 @@ let
         let
           select =
             matches:
-            if family == null then
-              matches
-            else
-              builtins.filter (match: match.family == family) matches;
+            if family == null then matches else builtins.filter (match: match.family == family) matches;
           sourceTexts = map (match: match.text) (select sourceMatches);
           destinationTexts = map (match: match.text) (select destinationMatches);
           rawMatches = rawMatchesFor family;
@@ -368,20 +351,17 @@ let
 
       label = if pair ? comment && builtins.isString pair.comment then pair.comment else null;
 
-      # AN INPUT PAIR HAS NO EGRESS INTERFACE.
-      #
-      # The model states exactly the interfaces the traffic crosses. A pair that
-      # terminates on the box (a client reaching its resolver) names only its
-      # ingress, and spelling an `oifname` for it would both fail to render (an
-      # empty interface expression) and, if it did render, check a chain the
-      # traffic is not in.
       interfacePart =
         "iifname ${renderIfExpr inIfs}"
-        + lib.optionalString (outIfs != null && outIfs != [ ] && outIfs != "") " oifname ${renderIfExpr outIfs}";
+        + lib.optionalString (
+          outIfs != null && outIfs != [ ] && outIfs != ""
+        ) " oifname ${renderIfExpr outIfs}";
 
       ruleText =
         matchPart:
-        "${interfacePart}${lib.optionalString (matchPart != "") " ${matchPart}"}${connectionStateExpr} ${action}";
+        "${interfacePart}${
+          lib.optionalString (matchPart != "") " ${matchPart}"
+        }${connectionStateExpr} ${action}";
     in
     map (
       matchPart:
@@ -419,21 +399,12 @@ let
   inputPreamble = [
     (preambleEntry 0 "base-lo-accept" ''iifname "lo" accept'')
     (preambleEntry 1 "base-ct-established" "ct state established,related accept")
-    # FS-300 baseline: IPv6 neighbour discovery and router advertisement are
-    # link-local control traffic the host must answer before any modelled payload
-    # rule. This is the same platform baseline as `lo` and `ct established`, not
-    # a modelled allow: it names no interface pair and cannot widen forwarding
-    # policy. The old policy module carried it; the canonical-rule migration
-    # dropped it, leaving every IPv6 host unable to resolve its neighbours.
-    {
-      id = "allow-ipv6-nd-ra";
-      text = ''icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert } accept'';
-      label = "allow-ipv6-nd-ra";
-    }
   ];
 
   outputPreamble = [
-    (preambleEntry 0 "base-ct-established" "ct state established,related accept")
+
+    (preambleEntry 0 "base-lo-accept" ''oifname "lo" accept'')
+    (preambleEntry 1 "base-ct-established" "ct state established,related accept")
   ];
 
   forwardPreamble = [
@@ -532,16 +503,9 @@ let
   taggedMangle = ruleTag.assignChain "mangle" mangleEntries;
 
   taggedForward = ruleTag.assignChain "fw-fwd" (forwardPreamble ++ forwardEntries);
-  # A PAIR IS SPELLED ONCE, WHEREVER IT LANDS.
-  #
-  # `forwardPairs` and `inputPairs` are the same record: the model states the
-  # ingress, the action, the matches and the source scope, and this file decides
-  # only which chain the traffic is checked in -- told by the pair carrying (or not
-  # carrying) an egress interface.
+
   taggedInput = ruleTag.assignChain "fw-in" (
-    inputPreamble
-    ++ (lib.concatMap renderPairRules inputPairs)
-    ++ rawRuleEntries "in-raw" inputRules
+    inputPreamble ++ (lib.concatMap renderPairRules inputPairs) ++ rawRuleEntries "in-raw" inputRules
   );
   taggedOutput = ruleTag.assignChain "fw-out" (
     outputPreamble ++ rawRuleEntries "out-raw" outputRules
