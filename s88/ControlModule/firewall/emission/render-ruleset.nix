@@ -24,6 +24,12 @@
   # names a set here instead of carrying an address. Accepted so a producer can
   # state the deferral without the renderer inventing an address.
   runtimeAddressSets ? { },
+  # The realized WAN interfaces of the target (the caller's `wanInterfaceNames`).
+  # A DHCP/static WAN is not hardcoded as `wan`: the target realizes the name,
+  # and this emitter only spells the interface the caller named. PPPoE is a
+  # platform session (`ppp0`) that is not always in that list, so both are
+  # accepted as host-originated egress.
+  outputEgressInterfaces ? [ ],
 
   emit ? "ruleset",
 }:
@@ -435,13 +441,69 @@ let
   outputPreamble = [
     (preambleEntry 0 "base-lo-accept" ''oifname "lo" accept'')
     (preambleEntry 1 "base-ct-established" "ct state established,related accept")
-    (preambleEntry 2 "base-wan-egress" ''oifname "ppp0" accept'')
+    # FS-300 baseline, output side: the same link-local IPv6 control traffic the
+    # input preamble answers. A router that serves a tenant also ORIGINATES
+    # router advertisements and neighbour advertisements on that tenant
+    # interface; radvd uses a raw ICMPv6 socket, and the output policy is `drop`.
+    #
+    # Measured 2026-12-13 on the cobalt HAT, access-clients:
+    #   radvd-clie[...]: sendmsg: Operation not permitted
+    #   (raw ICMPv6 sendmsg is reported as EPERM when netfilter drops the
+    #    local-origin packet in the output hook)
+    # Every tenant had a link-local address only: no SLAAC prefix, no IPv6
+    # default route and no site routes -- HAT ipv6-address, ipv6-site-routes and
+    # ipv6-default all failed while IPv4 egress worked.
+    #
+    # This is the same platform baseline as `lo` and `ct established`: it names
+    # no interface, source or destination, so it cannot widen forwarding
+    # policy. It is placed before the canonical output rules so an explicit
+    # model deny for a payload protocol is unaffected (ND/RA is control traffic).
+    {
+      id = "allow-ipv6-nd-ra-output";
+      text = ''icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert } accept'';
+      label = "allow-ipv6-nd-ra-output";
+    }
   ];
+
+  # HOST-ORIGINATED TRAFFIC LEAVING THROUGH THE WAN IS A PLATFORM BASELINE.
+  #
+  # The output policy is `drop`, so a core with a working default route still
+  # cannot ping its provider unless its own egress is accepted. `lo` and
+  # conntrack are the local baseline above; the target's realized WAN and the
+  # PPPoE session are the egress baseline. This names no source or destination
+  # and cannot widen forwarding policy -- it is the same class as `lo`.
+  #
+  # These entries are placed AFTER the canonical output rules, unlike `lo` and
+  # conntrack: an explicit model `deny` (the DNS egress denies) must still win
+  # over the baseline accept. Putting the WAN accept in `outputPreamble` would
+  # let locally generated DNS bypass those denies.
+  outputEgressEntries = map (
+    ifName:
+    let
+      text = ''oifname "${ifName}" accept'';
+    in
+    {
+      id = "base-wan-egress-${ifName}";
+      inherit text;
+    }
+  ) (sortedStrings ([ "ppp0" ] ++ outputEgressInterfaces));
 
   forwardPreamble = [
     (preambleEntry 0 "base-ct-invalid" "ct state invalid drop")
     (preambleEntry 1 "base-ct-established" "ct state established,related accept")
-    (preambleEntry 2 "base-wan-egress" ''oifname "ppp0" accept'')
+    # NO WAN BASELINE IN THE FORWARD CHAIN.
+    #
+    # FS-310-HDS-010-SDS-010-SMS-110 / FS-170: forwarding is model permission,
+    # not a platform convenience. A blanket `oifname "ppp0" accept` here made
+    # every forwarded packet that left the PPPoE session pass, including
+    # traffic for which the canonical collection had no allow pair. The core's
+    # own egress belongs in the output chain (where the realized WAN and ppp0
+    # are accepted); the tenant path is the canonical `ens3 -> ppp0` pair.
+    #
+    # Measured 2026-12-14 on the neon HAT: with this baseline present, removing
+    # the canonical tenant pair still left the tenant reachable -- a HAT that
+    # cannot distinguish permission from reachability. Removing it restores the
+    # fail-closed forward policy.
   ];
 
   renderChainRules =
@@ -547,7 +609,9 @@ let
     ++ rawRuleEntries "in-raw" inputRules
   );
   taggedOutput = ruleTag.assignChain "fw-out" (
-    outputPreamble ++ rawRuleEntries "out-raw" outputRules
+    outputPreamble
+    ++ rawRuleEntries "out-raw" outputRules
+    ++ outputEgressEntries
   );
 
   manifest =

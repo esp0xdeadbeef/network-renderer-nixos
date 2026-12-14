@@ -228,6 +228,16 @@ let
 
           providerDevice = iface.providerDevice or null;
           adapterClass = iface.adapterClass or null;
+          # THE SESSION ADAPTER THE MODEL PUBLISHED, CARRIED THROUGH.
+          #
+          # A PPPoE WAN has two records: the L2 handoff (`wan`) and the provider
+          # session it runs (`ppp0`). The CPM states the relation on the handoff
+          # as `runtimeAdapter = "ppp0"`; dropping it here left the firewall
+          # unable to spell the egress the target realized, so it emitted
+          # `oifname "wan"` for traffic that leaves `ppp0`. This is a runtime
+          # interface name (platform mechanic), not a role: nothing reads it to
+          # classify the interface.
+          runtimeAdapter = iface.runtimeAdapter or null;
           exclusionReason = iface.exclusionReason or null;
           virtualAdapter = iface.virtualAdapter or false;
           upstream =

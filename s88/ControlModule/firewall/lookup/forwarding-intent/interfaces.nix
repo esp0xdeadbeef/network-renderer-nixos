@@ -311,6 +311,35 @@ let
       map (entry: entry.name) (lib.filter (entry: builtins.elem token entry.refs) interfaceEntries)
     );
 
+  # A PROVIDER SESSION IS THE WAN SURFACE THE FIREWALL SPELLS.
+  #
+  # The canonical slice names the L2 handoff (`wan`: the bridge port networkd
+  # creates), while a PPPoE core sends and receives payload on the session the
+  # CPM publishes beside it (`ppp0`: `sourceKind = "pppoe-session"`,
+  # `adapterClass = "provider-session"`, `runtimeAdapter = "ppp0"`). The model
+  # states translation on the selected exit (FS-420); the concrete adapter is a
+  # realization fact, and the CPM already publishes it as `runtimeAdapter` on
+  # the logical WAN record. Emitting `oifname "wan"` there matches no packet:
+  # the core's own ping leaves ppp0 and succeeds, while every forwarded tenant
+  # packet leaves ppp0 with its private source and no masquerade.
+  #
+  # This is the same name-resolution duty as `clients` -> `clie`, using the
+  # target's published adapter rather than inferring a role or a name.
+  runtimeAdapterNameForEntry =
+    entry:
+    let
+      adapter = entry.iface.runtimeAdapter or null;
+    in
+    if
+      builtins.isString adapter
+      && adapter != ""
+      && adapter != entry.name
+      && builtins.any (candidate: candidate.name == adapter) interfaceEntries
+    then
+      adapter
+    else
+      entry.name;
+
   resolveInterfaceTokens =
     tokens:
     let
@@ -340,7 +369,9 @@ let
     token:
     let
       matches = lib.unique (
-        map (entry: entry.name) (lib.filter (entry: builtins.elem token entry.identityNames) interfaceEntries)
+        map runtimeAdapterNameForEntry (
+          lib.filter (entry: builtins.elem token entry.identityNames) interfaceEntries
+        )
       );
     in
     if builtins.length matches == 1 then

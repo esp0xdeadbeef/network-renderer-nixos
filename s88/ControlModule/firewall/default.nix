@@ -205,6 +205,11 @@ let
           inputPairs
           runtimeAddressSets
           ;
+        # A WAN the target realizes under a name other than the PPPoE session
+        # (`wan` for cobalt's DHCP handoff) still has to be able to send from
+        # the host itself. The name comes from the rendered target, not from
+        # this emitter.
+        outputEgressInterfaces = lib.unique (lib.filter builtins.isString wanIfs);
         # The emitter names the masquerade surfaces `natInterfaces` for IPv4 and
         # `nat6Interfaces` for IPv6, so the model's per-family fields are mapped
         # here rather than renamed in the producer.
