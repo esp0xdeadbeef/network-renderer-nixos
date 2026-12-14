@@ -64,6 +64,30 @@ let
       "iifname ${nftString ifName} tcp dport 53 drop comment \"deny-direct-dns-egress\""
     ]) ingressInterfaceNames;
 
+  # EGRESS TOWARDS A LOCAL-NAMESPACE AUTHORITY IS MODELED EGRESS TOO.
+  #
+  # `forwarder4/6` come from the resolver's root forwarders. A resolver that
+  # also forwards a shared namespace (for example `unlock.home.arpa` to the
+  # unlock tenant's resolver) carries that destination in the model's
+  # `localForwardZones[].forwardTo`: the CPM publishes it as a route contract
+  # and the renderer already emits the unbound `forward-zone`. The output chain
+  # did not accept it, so the query left the resolver's routing table and was
+  # dropped by the box's own `policy drop` output chain. Measured on the cobalt
+  # HAT: the access resolver had a correct route and a listening peer, and
+  # `tang.unlock.home.arpa` answered SERVFAIL because the resolver's outbound
+  # port-53 packet to 10.2.90.1 hit `allow-dns-service` rules for core only.
+  #
+  # Only addresses the model already names as a local namespace authority are
+  # admitted, never a renderer-local fallback.
+  localForwarderAddresses =
+    lib.unique (
+      lib.filter builtins.isString (
+        lib.concatMap (zone: zone.forwardTo or [ ]) (facts.localForwardZones or [ ])
+      )
+    );
+  localForwarder4 = lib.filter (addr: lib.hasInfix "." addr) localForwarderAddresses;
+  localForwarder6 = lib.filter (addr: lib.hasInfix ":" addr) localForwarderAddresses;
+
   # egress accepts from the DNS service's own sources towards realized forwarders.
   forwarderAccepts =
     (lib.concatMap (
@@ -71,14 +95,14 @@ let
       lib.concatMap (fwd: [
         "ip saddr ${source} ip daddr ${fwd} udp dport 53 accept comment \"allow-dns-service-egress\""
         "ip saddr ${source} ip daddr ${fwd} tcp dport 53 accept comment \"allow-dns-service-egress\""
-      ]) forwarder4
+      ]) (lib.unique (forwarder4 ++ localForwarder4))
     ) dnsEgressSources4)
     ++ (lib.concatMap (
       source:
       lib.concatMap (fwd: [
         "ip6 saddr ${source} ip6 daddr ${fwd} udp dport 53 accept comment \"allow-dns-service-egress\""
         "ip6 saddr ${source} ip6 daddr ${fwd} tcp dport 53 accept comment \"allow-dns-service-egress\""
-      ]) forwarder6
+      ]) (lib.unique (forwarder6 ++ localForwarder6))
     ) dnsEgressSources6);
 
   # A rule may only reference a set that is actually declared. The set is
