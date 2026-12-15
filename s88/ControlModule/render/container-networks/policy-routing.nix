@@ -209,8 +209,14 @@ let
         (ifName:
           let
             iface = attrsOrEmpty interfaces.${ifName};
-            routes = attrsOrEmpty (iface.routes or null);
-            ipv6Routes = if builtins.isList (routes.ipv6 or null) then routes.ipv6 else [ ];
+            rawRoutes = iface.routes or null;
+            routeList =
+              if builtins.isList rawRoutes then
+                rawRoutes
+              else if builtins.isAttrs rawRoutes then
+                let entries = rawRoutes.ipv6 or null; in if builtins.isList entries then entries else [ ]
+              else
+                [ ];
           in
           map
             (route: {
@@ -223,7 +229,7 @@ let
                 builtins.isAttrs route
                 && (route.sourceFile or null) == sourceFile
                 && ((attrsOrEmpty (route.intent or null)).kind or null) == "runtime-routed-prefix-return")
-              ipv6Routes))
+              routeList))
         interfaceNames;
       valid = builtins.filter
         (m:

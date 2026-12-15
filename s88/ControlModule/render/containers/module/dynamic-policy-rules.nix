@@ -74,12 +74,14 @@ let
         "rule del ${match} ${prefixVar} iif ${rule.interfaceName} priority ${toString rule.priority}";
       batchVar = if family == "6" then "batch_6" else "batch_4";
       delVar = if family == "6" then "del_6" else "del_4";
+      batchRedirect = ">> \"$" + batchVar + "\"";
+      delRedirect = ">> \"$" + delVar + "\"";
     in
     ''
       # runtime policy rule ${toString index}
       if [ -n "${prefixVar}" ]; then
-        printf '%s\n' "${addLine}" >> "$${batchVar}"
-        printf '%s\n' "${delLine}" >> "$${delVar}"
+        printf '%s\n' "${addLine}" ${batchRedirect}
+        printf '%s\n' "${delLine}" ${delRedirect}
       fi
     '';
 
