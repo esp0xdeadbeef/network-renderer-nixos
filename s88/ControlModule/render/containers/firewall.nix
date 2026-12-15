@@ -174,6 +174,9 @@ let
         extraOutputRules = dnsNft.outputRules;
       };
 
+  dnsRuntimeAddressSets =
+    if dnsNft == null then { } else dnsNft.runtimeAddressSets or { };
+
   mkFirewallArg =
     nftRuleset: forwardingIntent:
     (
@@ -240,4 +243,5 @@ else
       extraForwardRules
       extraOutputRules
       ;
+    extraRuntimeAddressSets = dnsRuntimeAddressSets;
   }) routeForwardingIntent

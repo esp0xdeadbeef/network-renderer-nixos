@@ -36,6 +36,8 @@ let
     strictEgress
     ;
 
+  dnsFile = facts.dnsFile or null;
+
   # A realized rule record names its family; render the matching source match.
   sourceMatch =
     rule:
@@ -122,6 +124,23 @@ let
       ]) dnsEgressSources6
     ));
 
+  # A provider DNS file is the modeled external-resolver binding permitted by
+  # FS-540: the exact upstream addresses are a runtime fact in that file, not
+  # addresses the renderer may pin. The addresses are loaded into these sets
+  # from the same file that feeds unbound's provider forwarders, so the strict
+  # default deny can admit exactly the modeled upstreams and no other resolver.
+  providerUpstreamAccepts =
+    lib.optionals (dnsFile != null) (
+      (lib.concatMap (source: [
+        "ip saddr ${source} ip daddr @s88_dns_provider_upstream4 udp dport 53 accept comment \"allow-dns-service-egress-provider\""
+        "ip saddr ${source} ip daddr @s88_dns_provider_upstream4 tcp dport 53 accept comment \"allow-dns-service-egress-provider\""
+      ]) dnsEgressSources4)
+      ++ (lib.concatMap (source: [
+        "ip6 saddr ${source} ip6 daddr @s88_dns_provider_upstream6 udp dport 53 accept comment \"allow-dns-service-egress-provider\""
+        "ip6 saddr ${source} ip6 daddr @s88_dns_provider_upstream6 tcp dport 53 accept comment \"allow-dns-service-egress-provider\""
+      ]) dnsEgressSources6)
+    );
+
   strictEgressDefaultDrops =
     if strictEgress then
       (lib.concatMap (source: [
@@ -140,6 +159,22 @@ let
     (lib.optional (registeredUpstreams4 != [ ]) "set s88_dns_upstream4 { type ipv4_addr; }")
     ++ (lib.optional (registeredUpstreams6 != [ ]) "set s88_dns_upstream6 { type ipv6_addr; }");
 
+  providerUpstreamSetDeclarations =
+    (lib.optional (dnsFile != null) "set s88_dns_provider_upstream4 { type ipv4_addr; }")
+    ++ (lib.optional (dnsFile != null) "set s88_dns_provider_upstream6 { type ipv6_addr; }");
+
+  runtimeAddressSets =
+    lib.optionalAttrs (registeredUpstreams4 != [ ]) {
+      s88_dns_upstream4 = { type = "ipv4_addr"; };
+    }
+    // lib.optionalAttrs (registeredUpstreams6 != [ ]) {
+      s88_dns_upstream6 = { type = "ipv6_addr"; };
+    }
+    // lib.optionalAttrs (dnsFile != null) {
+      s88_dns_provider_upstream4 = { type = "ipv4_addr"; };
+      s88_dns_provider_upstream6 = { type = "ipv6_addr"; };
+    };
+
   chainBody = rules: if rules == [ ] then "policy accept;" else "policy accept;\n" + lib.concatStringsSep "\n" rules;
 in
 {
@@ -157,16 +192,21 @@ in
 
   forwardRules = denyDirectEgress ++ dnsServiceForwardEgressRulesDeclarative;
 
-  outputRules = forwarderAccepts ++ registeredUpstreamAccepts ++ strictEgressDefaultDrops;
+  outputRules = forwarderAccepts ++ registeredUpstreamAccepts ++ providerUpstreamAccepts ++ strictEgressDefaultDrops;
+
+  inherit runtimeAddressSets;
 
   # Set declarations have no chain placement, so they stay a small standalone
   # fragment applied by nftables before the table is populated.
   setsFragment =
-    if registeredUpstreamSetDeclarations == [ ] then
+    let
+      declarations = registeredUpstreamSetDeclarations ++ providerUpstreamSetDeclarations;
+    in
+    if declarations == [ ] then
       ""
     else
       "table inet router {\n"
-      + lib.concatStringsSep "\n" registeredUpstreamSetDeclarations
+      + lib.concatStringsSep "\n" declarations
       + "\n}\n";
 
   # Genuinely dynamic: populated by the health timer and by policy routing.

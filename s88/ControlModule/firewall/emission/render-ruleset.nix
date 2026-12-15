@@ -488,6 +488,25 @@ let
     }
   ) (sortedStrings ([ "ppp0" ] ++ outputEgressInterfaces));
 
+  # A forwarding router originates ICMP errors itself (TTL expiry and path-MTU
+  # discovery). Those packets leave through the output hook, whose policy is
+  # drop, and they are not payload permission: the kernel generates them only
+  # for packets it already received or forwarded. Scope the baseline to the
+  # error types needed for traceroute and PMTU, never to all ICMP. Placed after
+  # the canonical output rules so an explicit model drop still wins.
+  outputRouterErrorEntries = [
+    {
+      id = "allow-router-originated-icmp-errors";
+      text = ''ip protocol icmp icmp type { destination-unreachable, time-exceeded, parameter-problem } accept'';
+      label = "allow-router-originated-icmp-errors";
+    }
+    {
+      id = "allow-router-originated-icmpv6-errors";
+      text = ''icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept'';
+      label = "allow-router-originated-icmpv6-errors";
+    }
+  ];
+
   forwardPreamble = [
     (preambleEntry 0 "base-ct-invalid" "ct state invalid drop")
     (preambleEntry 1 "base-ct-established" "ct state established,related accept")
@@ -611,8 +630,30 @@ let
   taggedOutput = ruleTag.assignChain "fw-out" (
     outputPreamble
     ++ rawRuleEntries "out-raw" outputRules
+    ++ outputRouterErrorEntries
     ++ outputEgressEntries
   );
+
+  runtimeSetEntries =
+    map (
+      name:
+      let
+        spec = runtimeAddressSets.${name} or { };
+        setType =
+          if builtins.isString (spec.type or null) && spec.type != "" then
+            spec.type
+          else
+            throw "FS-310-HDS-010-SDS-010-SMS-110: runtime address set '${name}' must state a type";
+        flags =
+          if builtins.isList (spec.flags or null) then
+            lib.filter builtins.isString spec.flags
+          else
+            [ ];
+      in
+      "set ${name} { type ${setType};${
+        lib.optionalString (flags != [ ]) " flags ${builtins.concatStringsSep ", " flags};"
+      } }"
+    ) (sortedStrings (builtins.attrNames runtimeAddressSets));
 
   manifest =
     ruleTag.manifestOf "fw-fwd" taggedForward
@@ -625,7 +666,9 @@ let
     ++ ruleTag.manifestOf "mangle" taggedMangle;
   ruleset = ''
       table inet ${tableName} {
-        chain input {
+    ${lib.optionalString (runtimeSetEntries != [ ]) (
+      lib.concatStringsSep "\n" (map (entry: "    ${entry}") runtimeSetEntries) + "\n"
+    )}    chain input {
           type filter hook input priority filter; policy ${inputPolicy};
     ${renderChainRules renderedInputRules}  }
 

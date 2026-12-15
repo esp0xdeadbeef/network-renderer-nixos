@@ -117,6 +117,9 @@ else
       dns_file="$1"
       out_file="$2"
       mkdir -p "$(dirname "$out_file")"
+      v4file="$(mktemp)"
+      v6file="$(mktemp)"
+      trap 'rm -f "$v4file" "$v6file"' EXIT
       {
         echo 'forward-zone:'
         echo '  name: "."'
@@ -124,9 +127,21 @@ else
           | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' \
           | grep -v '^$' \
           | while read -r addr; do
-              echo "  forward-addr: $addr"
+              printf '  forward-addr: %s\n' "$addr"
+              case "$addr" in
+                *:*) printf '%s\n' "$addr" >> "$v6file" ;;
+                *) printf '%s\n' "$addr" >> "$v4file" ;;
+              esac
             done
       } > "$out_file"
+      if [ -s "$v4file" ] && ${pkgs.nftables}/bin/nft list set inet router s88_dns_provider_upstream4 >/dev/null 2>&1; then
+        ${pkgs.nftables}/bin/nft flush set inet router s88_dns_provider_upstream4
+        ${pkgs.nftables}/bin/nft add element inet router s88_dns_provider_upstream4 "{ $(paste -sd, "$v4file") }"
+      fi
+      if [ -s "$v6file" ] && ${pkgs.nftables}/bin/nft list set inet router s88_dns_provider_upstream6 >/dev/null 2>&1; then
+        ${pkgs.nftables}/bin/nft flush set inet router s88_dns_provider_upstream6
+        ${pkgs.nftables}/bin/nft add element inet router s88_dns_provider_upstream6 "{ $(paste -sd, "$v6file") }"
+      fi
     '';
 
     dnsOutgoingInterfaceMaterializer = pkgs.writeShellScriptBin "dns-outgoing-interface-materializer" ''
@@ -563,9 +578,17 @@ else
     };
 
     systemd.services.dns-provider-forwarders = lib.optionalAttrs (dnsFile != null) {
-      description = "Materialize provider DNS forwarders into unbound";
+      description = "Materialize provider DNS forwarders into unbound and the modeled egress sets";
       wantedBy = [ "multi-user.target" ];
+      wants = [ "nftables.service" ];
+      after = [ "nftables.service" ];
       before = [ "unbound.service" ];
+      path = [
+        pkgs.coreutils
+        pkgs.gnused
+        pkgs.gnugrep
+        pkgs.nftables
+      ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;

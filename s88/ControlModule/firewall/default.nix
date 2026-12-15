@@ -15,6 +15,7 @@ args@{
   extraInputRules ? [ ],
   extraForwardRules ? [ ],
   extraOutputRules ? [ ],
+  extraRuntimeAddressSets ? { },
   assumptionFamily ? null,
   preferSiteNode ? false,
   strictEndpointBindings ? false,
@@ -234,6 +235,8 @@ else
   import ./emission/default.nix { inherit lib; } (
     ruleModelOrRuleset
     // {
+      runtimeAddressSets =
+        (ruleModelOrRuleset.runtimeAddressSets or { }) // extraRuntimeAddressSets;
       inputRules = (ruleModelOrRuleset.inputRules or [ ]) ++ extraInputRules;
       forwardRules = (ruleModelOrRuleset.forwardRules or [ ]) ++ extraForwardRules;
       outputRules = (ruleModelOrRuleset.outputRules or [ ]) ++ extraOutputRules;
