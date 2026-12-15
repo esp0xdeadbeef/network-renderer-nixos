@@ -184,6 +184,56 @@ let
     in
     "${ifName} (model '${desiredName}', realizes '${realizedName}')";
 
+  # `from`/`to` is a runtime-published prefix file path, not an IPv6 prefix.
+  # systemd-networkd cannot express `From=/run/secrets/...`; these rules are
+  # projected to the dynamic policy-rule service that resolves the prefix
+  # before installing it (the same mechanism dynamic delegated routes use).
+  isDynamicPrefixPath =
+    value:
+    builtins.isString value
+    && builtins.stringLength value > 0
+    && builtins.substring 0 1 value == "/";
+
+  isDynamicRule =
+    rule:
+    builtins.isAttrs rule
+    && (isDynamicPrefixPath (rule.from or null) || isDynamicPrefixPath (rule.to or null));
+
+  staticValidated = builtins.filter (rule: !(isDynamicRule rule)) validated;
+  dynamicValidated = builtins.filter isDynamicRule validated;
+
+  runtimeDerivationBySourceFile =
+    sourceFile:
+    let
+      matches = builtins.concatMap
+        (ifName:
+          let
+            iface = attrsOrEmpty interfaces.${ifName};
+            routes = attrsOrEmpty (iface.routes or null);
+            ipv6Routes = if builtins.isList (routes.ipv6 or null) then routes.ipv6 else [ ];
+          in
+          map
+            (route: {
+              delegatedPrefixLength = route.delegatedPrefixLength or null;
+              perTenantPrefixLength = route.perTenantPrefixLength or null;
+              slot = route.slot or null;
+            })
+            (builtins.filter
+              (route:
+                builtins.isAttrs route
+                && (route.sourceFile or null) == sourceFile
+                && ((attrsOrEmpty (route.intent or null)).kind or null) == "runtime-routed-prefix-return")
+              ipv6Routes))
+        interfaceNames;
+      valid = builtins.filter
+        (m:
+          builtins.isInt m.delegatedPrefixLength
+          && builtins.isInt m.perTenantPrefixLength
+          && builtins.isInt m.slot)
+        matches;
+    in
+    if valid == [ ] then null else builtins.head valid;
+
   rulesByInterface = builtins.foldl' (
     acc: rule:
     let
@@ -208,7 +258,44 @@ let
       // {
         ${modelKey} = (acc.${modelKey} or [ ]) ++ [ (rulesOf { inherit modelKey rule; omitIif = !hasIif; }) ];
       }
-  ) { } validated;
+  ) { } staticValidated;
+
+  dynamicSourceRules = map (
+    rule:
+    let
+      iif = rule.iif or null;
+      hasIif = builtins.isString iif && iif != "";
+      modelKey = if hasIif then interfaceKeyForRenderedName iif else interfaceKeyForTable (rule.table or null);
+      fromIsPath = isDynamicPrefixPath (rule.from or null);
+      toIsPath = isDynamicPrefixPath (rule.to or null);
+      sourceFile = if fromIsPath then rule.from else rule.to;
+      match = if fromIsPath then "from" else "to";
+      derivation = runtimeDerivationBySourceFile sourceFile;
+    in
+    if fromIsPath && toIsPath then
+      throw "FS-310-HDS-040-SDS-010-SMS-101: dynamic canonicalPolicyRules entry for '${targetLabel}' cannot have both a file-backed from and to (got ${builtins.toJSON rule})"
+    else if !(builtins.isInt (rule.priority or null)) || !(builtins.isInt (rule.table or null)) then
+      throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' must state an integer priority and table (got ${builtins.toJSON rule})"
+    else if !hasIif && modelKey == null then
+      throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' states no ingress interface and table ${toString (rule.table or null)}, which no modelled interface publishes; the renderer will not invent a table owner"
+    else if hasIif && modelKey == null then
+      throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' names ingress '${iif}', which resolves to no modelled interface of this target"
+    else if !(builtins.isInt (rule.family or null)) then
+      throw "FS-310-HDS-040-SDS-010-SMS-101: dynamic canonicalPolicyRules entry for '${targetLabel}' must state an integer family (got ${builtins.toJSON rule})"
+    else
+      {
+        interfaceName = renderedInterfaceNames.${modelKey};
+        inherit sourceFile match;
+        inherit (rule) priority table family;
+      }
+      // lib.optionalAttrs (builtins.isInt (rule.suppressPrefixLength or null)) {
+        inherit (rule) suppressPrefixLength;
+      }
+      // lib.optionalAttrs (derivation != null) {
+        deriveTenantPrefix = true;
+        inherit (derivation) delegatedPrefixLength perTenantPrefixLength slot;
+      }
+  ) dynamicValidated;
 in
 {
   # The interface keys are the modelled interfaces the plan's ingress names
@@ -218,7 +305,7 @@ in
     routes = { };
     mainRoutes = { };
     rules = rulesByInterface;
-    dynamicSourceRules = [ ];
+    dynamicSourceRules = dynamicSourceRules;
   };
 
   rawRoutesByInterface = { };
