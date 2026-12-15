@@ -76,11 +76,24 @@ let
       ifs = if isAttrs (binding.interfaces or null) then binding.interfaces else { };
       perContainer = builtins.mapAttrs (_: bridgeBinding) ifs;
 
-      vethKeys = builtins.attrNames (
-        if isAttrs (container.extraVeths or null) then container.extraVeths else { }
-      );
+      existingVeths = if isAttrs (container.extraVeths or null) then container.extraVeths else { };
+      vethKeys = builtins.attrNames existingVeths;
+      publishedVethInterfaces =
+        if
+          isAttrs (container.specialArgs or null)
+          && isAttrs (container.specialArgs.s88VethInterfaces or null)
+        then
+          lib.filterAttrs (_hostVeth: ifName: isNonEmptyString ifName) (
+            container.specialArgs.s88VethInterfaces
+          )
+        else
+          { };
+      inlineVethInterfaces = builtins.mapAttrs (
+        _hostVeth: veth: if isAttrs veth && isNonEmptyString (veth.interface or null) then veth.interface else null
+      ) existingVeths;
+      vethInterfaces = inlineVethInterfaces // publishedVethInterfaces;
 
-      matches = ifName: key: (container.extraVeths.${key}.interface or null) == ifName;
+      matches = ifName: key: (vethInterfaces.${key} or null) == ifName;
       modelInterfaces =
         builtins.attrNames ifs
         ++ builtins.concatMap (ifName: builtins.filter (key: matches ifName key) vethKeys) (
@@ -182,25 +195,26 @@ let
 
   vethAttachments =
     containers:
-    builtins.listToAttrs (
-      builtins.concatMap (
+    let
+      applied = applyAll containers;
+      attachmentsFor =
         name:
         let
-          container = containers.${name} or { };
-          perInterface = interfaceBindings name container;
+          container = applied.${name} or { };
+          extraVeths = if isAttrs (container.extraVeths or null) then container.extraVeths else { };
         in
         builtins.concatMap (
           veth:
           let
-            bridge = perInterface.${veth} or null;
+            bridge = extraVeths.${veth}.hostBridge or null;
           in
-          lib.optional (bridge != null) {
+          lib.optional (isNonEmptyString bridge) {
             name = veth;
             value = bridge;
           }
-        ) (builtins.attrNames perInterface)
-      ) (builtins.attrNames containers)
-    );
+        ) (builtins.attrNames extraVeths);
+    in
+    builtins.listToAttrs (builtins.concatMap attachmentsFor (builtins.attrNames applied));
 
   applyAll =
     containers:

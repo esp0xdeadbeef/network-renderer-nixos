@@ -176,6 +176,14 @@ let
     enable = firewallArg.enable or false;
     ruleset = firewallArg.ruleset or null;
   };
+
+  renderedVeths =
+    if builtins.isAttrs (renderedModel.veths or null) then renderedModel.veths else { };
+  vethInterfaces =
+    builtins.mapAttrs
+      (_hostVeth: veth:
+        if builtins.isAttrs veth && builtins.isString (veth.interface or null) then veth.interface else null)
+      renderedVeths;
 in
 {
   autoStart =
@@ -217,11 +225,14 @@ in
   #   does not exist ... Did you mean ...hostBridge, ...hostAddress, ...hostAddress6?
   #
   # measured 2026-12-03 evaluating nixosConfigurations.s-sigma. Strip the renderer's
-  # own field here; the platform binding keeps it.
+  # own field here; carry the same published mapping as renderer bookkeeping in
+  # specialArgs so container-bridges can still map the actual host-side veth key
+  # (for example cor-wan-eca) to its modeled interface (wan) without splitting a
+  # generated name.
   extraVeths =
     builtins.mapAttrs
       (_hostVeth: veth: removeAttrs veth [ "interface" ])
-      (if builtins.isAttrs (renderedModel.veths or null) then renderedModel.veths else { });
+      renderedVeths;
 
   allowedDevices = uniqueAllowedDevices (
     if renderedModel ? allowedDevices && builtins.isList renderedModel.allowedDevices then
@@ -258,6 +269,9 @@ in
         renderedModel.unitName
       else
         containerName;
+  }
+  // lib.optionalAttrs (vethInterfaces != { }) {
+    s88VethInterfaces = vethInterfaces;
   }
   // lib.optionalAttrs debugEnabled {
     s88Debug = renderedModel;
