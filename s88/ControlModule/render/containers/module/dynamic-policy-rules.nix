@@ -44,7 +44,7 @@ let
                 --family ${lib.escapeShellArg (toString spec.family)} \
                 --delegated-prefix-length ${lib.escapeShellArg (toString spec.delegatedPrefixLength)} \
                 --tenant-prefix-length ${lib.escapeShellArg (toString spec.perTenantPrefixLength)} \
-                --slot ${lib.escapeShellArg (toString spec.slot)}")" || exit 1
+                --slot ${lib.escapeShellArg (toString spec.slot)})" || exit 1
             ''
           else
             ''
