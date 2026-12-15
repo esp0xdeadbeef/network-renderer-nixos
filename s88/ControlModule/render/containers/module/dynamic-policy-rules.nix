@@ -6,94 +6,107 @@
 
 let
   rules = dynamicPolicySourceRules;
-  sourceFiles = lib.unique (
-    map (rule: rule.sourceFile) (builtins.filter (rule: builtins.isString (rule.sourceFile or null)) rules)
+
+  sourceSpec =
+    rule:
+    {
+      sourceFile = rule.sourceFile;
+      family = rule.family;
+      derive = rule.deriveTenantPrefix or false;
+      delegatedPrefixLength = rule.delegatedPrefixLength or null;
+      perTenantPrefixLength = rule.perTenantPrefixLength or null;
+      slot = rule.slot or null;
+    };
+
+  sourceKey = rule: builtins.toJSON (sourceSpec rule);
+  specsByKey = builtins.listToAttrs (
+    map (rule: { name = sourceKey rule; value = sourceSpec rule; }) rules
   );
+  sourceKeys = lib.sort builtins.lessThan (builtins.attrNames specsByKey);
+  sourceIndex = builtins.listToAttrs (
+    lib.imap0 (index: key: { name = key; value = index; }) sourceKeys
+  );
+
+  sourceBlock =
+    index: key:
+    let
+      spec = specsByKey.${key};
+      pvar = "prefix_${toString index}";
+    in
+    ''
+      ${pvar}=
+      if [ -s ${lib.escapeShellArg spec.sourceFile} ]; then
+        ${
+          if spec.derive then
+            ''
+              ${pvar}="$(${pkgs.python3Minimal}/bin/python3 ${./runtime-delegated-prefix.py} \
+                --source ${lib.escapeShellArg spec.sourceFile} \
+                --family ${lib.escapeShellArg (toString spec.family)} \
+                --delegated-prefix-length ${lib.escapeShellArg (toString spec.delegatedPrefixLength)} \
+                --tenant-prefix-length ${lib.escapeShellArg (toString spec.perTenantPrefixLength)} \
+                --slot ${lib.escapeShellArg (toString spec.slot)}")" || exit 1
+            ''
+          else
+            ''
+              ${pvar}="$(${pkgs.coreutils}/bin/tr -d '[:space:]' < ${lib.escapeShellArg spec.sourceFile})"
+            ''
+        }
+      fi
+    '';
+
+  sourceBlocks = lib.concatStrings (lib.imap0 sourceBlock sourceKeys);
 
   ruleBlock =
     index: rule:
     let
-      derive = rule.deriveTenantPrefix or false;
-      shellValue = value: lib.escapeShellArg (toString value);
+      spec = specsByKey.${sourceKey rule};
+      prefixVar = "$" + "prefix_${toString (sourceIndex.${sourceKey rule})}";
+      match = rule.match or "from";
+      family = toString rule.family;
+      suppressLine =
+        if builtins.isInt (rule.suppressPrefixLength or null) then
+          " table main suppress_prefixlength ${toString rule.suppressPrefixLength}"
+        else
+          " table ${toString rule.table}";
+      addLine =
+        "rule add ${match} ${prefixVar} iif ${rule.interfaceName}${suppressLine} priority ${toString rule.priority}";
+      delLine =
+        "rule del ${match} ${prefixVar} iif ${rule.interfaceName} priority ${toString rule.priority}";
+      batchVar = if family == "6" then "batch_6" else "batch_4";
+      delVar = if family == "6" then "del_6" else "del_4";
     in
     ''
       # runtime policy rule ${toString index}
-      source_file=${lib.escapeShellArg rule.sourceFile}
-      interface=${lib.escapeShellArg rule.interfaceName}
-      match=${lib.escapeShellArg (rule.match or "from")}
-      table=${lib.escapeShellArg (toString rule.table)}
-      priority=${lib.escapeShellArg (toString rule.priority)}
-      suppress=${
-        if (rule.suppressPrefixLength or null) == null then
-          "''"
-        else
-          lib.escapeShellArg (toString rule.suppressPrefixLength)
-      }
-      family=${lib.escapeShellArg (toString rule.family)}
-      derive_tenant_prefix=${if derive then "1" else "0"}
-      delegated_prefix_length=${if derive then shellValue rule.delegatedPrefixLength else "''"}
-      tenant_prefix_length=${if derive then shellValue rule.perTenantPrefixLength else "''"}
-      prefix_slot=${if derive then shellValue rule.slot else "''"}
-
-      if [ -s "$source_file" ]; then
-        if [ "$derive_tenant_prefix" = 1 ]; then
-          prefix="$(${pkgs.python3Minimal}/bin/python3 ${./runtime-delegated-prefix.py} \
-            --source "$source_file" \
-            --family "$family" \
-            --delegated-prefix-length "$delegated_prefix_length" \
-            --tenant-prefix-length "$tenant_prefix_length" \
-            --slot "$prefix_slot")" || exit 1
-        else
-          prefix="$(${pkgs.coreutils}/bin/tr -d '[:space:]' < "$source_file")"
-        fi
-
-        if [ -n "$prefix" ]; then
-          if ! printf '%s' "$prefix" | ${pkgs.gnugrep}/bin/grep -q '/'; then
-            if [ "$family" = "6" ]; then
-              prefix="$prefix/128"
-            else
-              prefix="$prefix/32"
-            fi
-          fi
-
-          if [ "$family" = "6" ]; then
-            ip_cmd="${pkgs.iproute2}/bin/ip -6"
-          else
-            ip_cmd="${pkgs.iproute2}/bin/ip"
-          fi
-
-          while $ip_cmd rule del "$match" "$prefix" iif "$interface" priority "$priority" 2>/dev/null; do
-            true
-          done
-
-          # `ip rule add` is not idempotent and returns EEXIST when an equal
-          # rule is already present. Multiple runtime sources can map to the
-          # same prefix (e.g. several tenants sharing one delegated /48), so
-          # treat EEXIST as success instead of failing the unit and tripping
-          # systemd's start rate limit.
-          add_rule() {
-            err="$($ip_cmd rule "$@" 2>&1)" && return 0
-            case "$err" in
-              *"File exists"*) return 0 ;;
-              *) printf '%s\n' "$err" >&2; return 1 ;;
-            esac
-          }
-
-          if [ -n "$suppress" ]; then
-            add_rule add "$match" "$prefix" iif "$interface" table main suppress_prefixlength "$suppress" priority "$priority"
-          else
-            add_rule add "$match" "$prefix" iif "$interface" table "$table" priority "$priority"
-          fi
-        fi
+      if [ -n "${prefixVar}" ]; then
+        printf '%s\n' "${addLine}" >> "$${batchVar}"
+        printf '%s\n' "${delLine}" >> "$${delVar}"
       fi
     '';
 
-  script = pkgs.writeShellScript "s88-dynamic-policy-rules" (
-    ''
-      set -eu
-    ''
-    + lib.concatStrings (lib.imap0 ruleBlock rules)
-  );
+  ruleBlocks = lib.concatStrings (lib.imap0 ruleBlock rules);
+
+  script = pkgs.writeShellScript "s88-dynamic-policy-rules" ''
+    set -eu
+    batch_4=$(mktemp)
+    batch_6=$(mktemp)
+    del_4=$(mktemp)
+    del_6=$(mktemp)
+    trap 'rm -f "$batch_4" "$batch_6" "$del_4" "$del_6"' EXIT
+    ${sourceBlocks}
+    ${ruleBlocks}
+    if [ -s "$del_6" ]; then
+      ${pkgs.iproute2}/bin/ip -6 -force -batch "$del_6" >/dev/null 2>&1 || true
+    fi
+    if [ -s "$batch_6" ]; then
+      ${pkgs.iproute2}/bin/ip -6 -force -batch "$batch_6"
+    fi
+    if [ -s "$del_4" ]; then
+      ${pkgs.iproute2}/bin/ip -force -batch "$del_4" >/dev/null 2>&1 || true
+    fi
+    if [ -s "$batch_4" ]; then
+      ${pkgs.iproute2}/bin/ip -force -batch "$batch_4"
+    fi
+  '';
 
   serviceName = "s88-dynamic-policy-rules";
 
@@ -125,7 +138,7 @@ in
       };
     };
     systemd.paths = builtins.listToAttrs (
-      lib.imap0 pathForSourceFile sourceFiles
+      lib.imap0 pathForSourceFile (lib.unique (map (rule: rule.sourceFile) rules))
     );
   };
 }
