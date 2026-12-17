@@ -9,6 +9,8 @@
   # rule set, in the model vocabulary. `null` means the producer published none,
   # which the firewall module reports if the target needs one.
   canonicalFirewallRules ? null,
+  canonicalOverlays ? { },
+  runtimeTargetName ? null,
   renderedModel,
 }:
 
@@ -60,6 +62,67 @@ let
       renderedModel.wanInterfaceNames
     else
       [ ];
+
+  # A provider-created overlay terminator (WireGuard/OpenVPN provider runtime)
+  # originates traffic itself over two surfaces named by its canonical provider
+  # contract: the underlay WAN interface (WireGuard outer UDP) and the VPN
+  # interface (resolver/health probes and host-originated tunnel payload).  Those
+  # interfaces do not carry roles.wan because the underlay is a tenant
+  # attachment and the VPN device is an overlay adapter, so the generic realized
+  # WAN list omits them and the container's output policy drops the tunnel
+  # handshake before it can leave.  Read them from the canonical overlay record
+  # for the overlay that terminates on this target; do not infer names.
+  providerEgressInterfaces =
+    let
+      overlays = (attrsOrEmpty canonicalOverlays).byOverlay or { };
+      targetNames = lib.filter (name: builtins.isString name && name != "") [
+        runtimeTargetName
+        (attrsOrEmpty (attrsOrEmpty (renderedModel.runtimeTarget or null)).logicalNode or null).name
+      ];
+      terminatesHere = overlay:
+        builtins.any (name: builtins.elem name (overlay.terminateOn or [ ])) targetNames;
+      contractOf = overlay:
+        attrsOrEmpty (overlay.providerContract or null);
+      contractInterfaces = overlay:
+        attrsOrEmpty ((contractOf overlay).interfaces or null);
+      rawNames = lib.unique (
+        lib.concatMap
+          (overlay:
+            lib.filter
+              (name: builtins.isString name && name != "")
+              [
+                ((contractInterfaces overlay).wan or null)
+                ((contractInterfaces overlay).vpn or null)
+              ])
+          (builtins.filter terminatesHere (builtins.attrValues overlays))
+      );
+      resolveName =
+        name:
+        let
+          matching = builtins.filter
+            (ifName:
+              let
+                iface = attrsOrEmpty (interfaces.${ifName} or null);
+                aliases = if builtins.isList (iface.interfaceAliases or null) then iface.interfaceAliases else [ ];
+              in
+              ifName == name
+              || (iface.runtimeIfName or null) == name
+              || (iface.renderedIfName or null) == name
+              || (iface.containerInterfaceName or null) == name
+              || builtins.elem name aliases)
+            (builtins.attrNames interfaces);
+          resolved =
+            if matching == [ ] then { }
+            else attrsOrEmpty (interfaces.${builtins.head matching} or null);
+          choose =
+            value: builtins.isString value && value != "";
+        in
+        if choose (resolved.renderedIfName or null) then resolved.renderedIfName
+        else if choose (resolved.runtimeIfName or null) then resolved.runtimeIfName
+        else if choose (resolved.containerInterfaceName or null) then resolved.containerInterfaceName
+        else name;
+    in
+    map resolveName rawNames;
 
   lanIfs =
     if renderedModel ? lanInterfaceNames && builtins.isList renderedModel.lanInterfaceNames then
@@ -238,6 +301,7 @@ else
       wanIfs
       lanIfs
       ;
+    extraOutputEgressInterfaces = providerEgressInterfaces;
     inherit (dnsExtraRules)
       extraInputRules
       extraForwardRules

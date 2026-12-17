@@ -540,6 +540,11 @@ let
                 "0.0.0.0/0"
                 "::/0"
               ]
+              # A provider overlay (WireGuard) is an L3 tunnel: an on-link
+              # default route (`default dev overlay-* scope link`) is how its
+              # AllowedIPs exit is materialized.  A gatewayless default with no
+              # link scope is still rejected below, not guessed.
+              && (route.Scope or null) != "link"
             )
           then
             null
@@ -553,7 +558,7 @@ let
               table = route.Table or null;
               metric = route.Metric or null;
             }
-        ) (policyRoutingByInterface.routes.${ifName} or [ ])
+        ) (canonicalPolicyRoutesByInterface.${ifName} or [ ])
     ) interfaceNames
   );
 

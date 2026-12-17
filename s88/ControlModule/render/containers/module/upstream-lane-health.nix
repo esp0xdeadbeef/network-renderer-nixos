@@ -21,7 +21,6 @@ let
       path = [
         pkgs.coreutils
         pkgs.iproute2
-        pkgs.iputils
       ];
       serviceConfig = {
         Type = "oneshot";
@@ -35,50 +34,26 @@ let
           exit 0
         fi
 
-
-
-
+        # The lane is a modeled p2p fabric link.  Probe its carrier/LOWER_UP
+        # state, not ICMP echo to the peer address: the peer core's modeled
+        # input firewall drops echo requests (it admits only the relation-authorized
+        # traffic), so a peer ping fails even while the lane is healthy and the
+        # timer would gate every working VPN lane down after maxConsecutiveFailures
+        # (~2 minutes).  A peer whose provider health check withdraws its lane
+        # administratively down turns off carrier on this veth pair, which this
+        # observes without inventing a firewall allowance.
         ip link set "$lane" up 2>/dev/null || true
-
-
-
-
-        addr="$(ip -4 -o addr show "$lane" 2>/dev/null | tr -s ' ' | cut -d' ' -f4 | head -1)"
-        peer=""
-        if [ -n "$addr" ]; then
-          ipv4="''${addr%/*}"
-          prefix="''${addr#*/}"
-          if [ "$prefix" = "31" ]; then
-            peer="''${ipv4%.*}.$(( ''${ipv4##*.} ^ 1 ))"
-          fi
-        fi
-        if [ -n "$peer" ]; then
-          ip route replace "$peer/32" dev "$lane" 2>/dev/null || true
-        fi
-        sleep 1
-        if [ -n "$peer" ] && ${pkgs.iputils}/bin/ping -c1 -W2 -I "$lane" "$peer" >/dev/null 2>&1; then
+        if ip -o link show "$lane" 2>/dev/null | grep -q 'LOWER_UP'; then
           touch "$marker"
+          rm -f "$fails"
           exit 0
         fi
-
-
-
-
-
-
-
-
-
-
-
-
-
 
         if [ -e "$marker" ]; then
           ip link set "$lane" down 2>/dev/null || true
           rm -f "$marker"
           echo 0 > "$fails"
-          echo "[lane-health] $lane peer probe failed after it was up; gated the lane" >&2
+          echo "[lane-health] $lane lost carrier after it was up; gated the lane" >&2
         else
           n=$(cat "$fails" 2>/dev/null || echo 0)
           n=$((n + 1))
@@ -86,9 +61,9 @@ let
           if [ "$n" -ge ${toString maxConsecutiveFailures} ]; then
             ip link set "$lane" down 2>/dev/null || true
             echo 0 > "$fails"
-            echo "[lane-health] $lane peer never answered in $n probes; gated the lane" >&2
+            echo "[lane-health] $lane never gained carrier in $n probes; gated the lane" >&2
           else
-            echo "[lane-health] $lane peer not reachable yet ($n/${toString maxConsecutiveFailures}); lane still up" >&2
+            echo "[lane-health] $lane carrier not up yet ($n/${toString maxConsecutiveFailures}); lane still up" >&2
           fi
         fi
       '';

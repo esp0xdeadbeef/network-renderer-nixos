@@ -52,6 +52,7 @@ let
         "::/0"
       ]
       && gatewayArg == ""
+      && (route.scope or null) != "link"
     then
       throw ''
         FS-370-HDS-010-SDS-010-SMS-130: policy-table default has no next hop.
@@ -166,12 +167,20 @@ let
           after = [ "network-online.target" ];
           wants = [ "network-online.target" ];
 
-          wantedBy = [ "multi-user.target" ];
+          # Started by the PathExists unit when the provider interface appears,
+          # or by s88-provider-interface-<iface>.service.  It must NOT be
+          # wantedBy multi-user.target: for an overlay whose provider daemon
+          # failed to create the interface (e.g. nebula), a oneshot waiting for
+          # an address would hold the boot transaction open forever.
           serviceConfig = {
-
-            Type = "simple";
-            Restart = "on-failure";
-            RestartSec = 10;
+            # A route installation is a one-shot job, not a daemon.  With
+            # Type=simple the script exits after installing the route, the unit
+            # becomes inactive while the provider interface still exists, and
+            # the PathExists unit re-triggers it in a tight loop until
+            # systemd's start limit is hit.  RemainAfterExit keeps the unit
+            # successful and active (exited), so the path unit does not retrigger.
+            Type = "oneshot";
+            RemainAfterExit = true;
             ExecStart = routeScript;
           };
         };

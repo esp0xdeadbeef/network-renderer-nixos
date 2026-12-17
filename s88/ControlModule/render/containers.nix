@@ -45,6 +45,11 @@ let
 
       canonicalRuntimeTargets = canonicalCollection "canonicalRuntimeTargets" { };
 
+      canonicalOverlays =
+        if canonicalCollections ? canonicalOverlays && canonicalCollections.canonicalOverlays != null
+        then canonicalCollections.canonicalOverlays
+        else { };
+
       canonicalPolicyRules =
         if
           canonicalCollections ? canonicalPolicyRules && canonicalCollections.canonicalPolicyRules != null

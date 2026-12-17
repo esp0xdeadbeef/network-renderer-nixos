@@ -204,24 +204,22 @@ else
         if [ -n "$via" ]; then
           $ipbin route replace "$destination" via "$via" dev "$ifname" onlink table "$table_id" 2>/dev/null || true
         else
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-          live_via="$($ipbin route show default dev "$ifname" 2>/dev/null | sed -n "s/.* via \([^ ]*\).*/\1/p" | head -1)"
+          # A provider-created interface (WireGuard/OpenVPN) can appear after
+          # this oneshot is scheduled.  Asking `ip route show ... dev` for an
+          # absent device exits non-zero; under `set -e` the command
+          # substitution aborted the whole unit and left the DNS egress table
+          # without a default route.  Treat "not here yet" as an empty lookup;
+          # the unit is ordered after the provider interface unit where one
+          # exists.
+          live_default="$({ $ipbin route show default dev "$ifname" 2>/dev/null || true; } | head -1 || true)"
+          live_via="$(printf '%s\n' "$live_default" | sed -n "s/.* via \([^ ]*\).*/\1/p" | head -1 || true)"
           if [ -n "$live_via" ]; then
             $ipbin route replace "$destination" via "$live_via" dev "$ifname" onlink table "$table_id" 2>/dev/null || true
+          elif [ -n "$live_default" ]; then
+            # A tunnel/provider interface has an on-link default (`default dev
+            # overlay-* scope link`), with no gateway to copy.  Recreate that
+            # exact on-link form in the policy table.
+            $ipbin route replace "$destination" dev "$ifname" scope link table "$table_id" 2>/dev/null || true
           fi
         fi
       done
@@ -600,7 +598,9 @@ else
       description = "Materialize DNS runtime-origin egress policy routing";
       wantedBy = [ "multi-user.target" ];
 
-      after = [ "network-online.target" ];
+      after = [ "network-online.target" ]
+        ++ lib.optional (dnsEgressPolicy.runtimeIfName or null != null)
+          "s88-provider-interface-${dnsEgressPolicy.runtimeIfName}.service";
       wants = [ "network-online.target" ];
       path = [
         pkgs.iproute2

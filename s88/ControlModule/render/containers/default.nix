@@ -10,6 +10,7 @@
   canonicalFirewallRules ? [ ],
 
   canonicalRuntimeTargets ? { },
+  canonicalOverlays ? { },
   pkgs ? null,
   repoPath,
   hostPlan ? null,
@@ -42,7 +43,7 @@ let
   renderModel = model: import ./mapping.nix { inherit lib model; };
 
   firewallArgForModel =
-    renderedModel:
+    containerName: renderedModel:
     import ./firewall.nix {
       inherit
         lib
@@ -51,7 +52,9 @@ let
         source
         renderedModel
         canonicalSites
+        canonicalOverlays
         ;
+      runtimeTargetName = containerName;
       uplinks = inputs.uplinks;
 
       canonicalFirewallRules =
@@ -174,7 +177,7 @@ let
         )
       );
       firewallArg = trace.emit "containers:${deploymentHostName}:${containerName}:firewall" (
-        firewallArgForModel renderedModel
+        firewallArgForModel containerName renderedModel
       );
       alarmModel = trace.emit "containers:${deploymentHostName}:${containerName}:alarms" (
         alarmModelForRenderedModel renderedModel firewallArg
