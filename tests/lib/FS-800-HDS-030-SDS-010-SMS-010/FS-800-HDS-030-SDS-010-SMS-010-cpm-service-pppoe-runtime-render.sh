@@ -1,1 +1,1 @@
-../shared/FS-310-HDS-020-SDS-010-SMS-190-cpm-service-pppoe-runtime-render.sh
+../shared/FS-800-HDS-010-SDS-020-SMS-020-cpm-service-pppoe-runtime-render.sh
