@@ -387,6 +387,12 @@ let
               r.via6
             else
               null;
+          routeFacts = factsOf r;
+          routeLiveness = routeFacts.liveness or null;
+          routeMultipath = routeFacts.multipath or null;
+          frrManaged =
+            (builtins.isAttrs routeLiveness && (routeLiveness.required or false) == true)
+            || (builtins.isAttrs routeMultipath && builtins.isString (routeMultipath.authority or null));
         in
         {
           Destination = r.dst;
@@ -413,6 +419,9 @@ let
         }
         // lib.optionalAttrs (builtins.isString ((factsOf r).scope or null) && (factsOf r).scope != "") {
           Scope = (factsOf r).scope;
+        }
+        // lib.optionalAttrs frrManaged {
+          _s88FrrManaged = true;
         };
       keyed = builtins.concatMap (
         r:
@@ -548,7 +557,13 @@ let
         };
     in
     {
-      byInterface = lib.mapAttrs (_: es: builtins.map (e: e.route) es) (lib.groupBy (e: e._ifName) keyed);
+      # Routes marked FRR-managed (BFD-gated or ECMP authority) are installed by
+      # FRR staticd, not systemd-networkd. Keeping them out of networkd units
+      # avoids the un-gated duplicate default and the duplicate ECMP owner.
+      byInterface = lib.mapAttrs (_: es:
+        builtins.map (e: e.route)
+          (builtins.filter (e: (e.route._s88FrrManaged or false) != true) es)
+      ) (lib.groupBy (e: e._ifName) keyed);
 
       # ONLY REAL LANE DESTINATIONS BECOME LANE RULES.
       #
@@ -795,6 +810,91 @@ let
       units = { };
     } (lib.sort (a: b: a < b) (builtins.attrNames allNetworks))).units;
 
+  ecmpMembers =
+    let
+      mine =
+        if selfRuntimeTarget == null then
+          [ ]
+        else
+          builtins.filter (r: (r.target or null) == selfRuntimeTarget) canonicalRoutes;
+      selectedRoutes = builtins.filter (
+        r:
+        let
+          facts = if builtins.isAttrs (r.facts or null) then r.facts else { };
+          multipath = facts.multipath or null;
+          liveness = facts.liveness or null;
+        in
+        (builtins.isAttrs multipath && builtins.isString (multipath.authority or null))
+        || (builtins.isAttrs liveness && (liveness.required or false) == true)
+      ) mine;
+      p2pPeers = import ./container-networks/policy-routing/peers.nix { inherit lib util; };
+      interfaceAndLocalForGateway =
+        gateway:
+        let
+          family = if lib.hasInfix ":" gateway then 6 else 4;
+          matches = lib.filter (
+            name:
+            (
+              if family == 6 then
+                p2pPeers.ipv6PeerFor127 (p2pPeers.addressForFamily 6 (interfaces.${name} or { }))
+              else
+                p2pPeers.ipv4PeerFor31 (p2pPeers.addressForFamily 4 (interfaces.${name} or { }))
+            ) == gateway
+          ) interfaceView.interfaceNames;
+        in
+        if matches == [ ] then
+          throw "FS-481: ECMP/liveness gateway ${gateway} does not resolve to a modeled p2p interface; declare the peer interface in the CPM forwarding model instead of assuming one"
+        else if builtins.length matches > 1 then
+          throw
+            "FS-481: ECMP/liveness gateway ${gateway} resolves to ${toString (builtins.length matches)} modeled p2p interfaces; the renderer will not choose one"
+        else
+          let
+            name = builtins.head matches;
+          in
+          {
+            interface = renderedInterfaceNames.${name};
+            localAddress = p2pPeers.addressForFamily family (interfaces.${name} or { });
+          };
+    in
+    lib.unique (
+      map (
+        r:
+        let
+          facts = if builtins.isAttrs (r.facts or null) then r.facts else { };
+          gateway =
+            if builtins.isString (r.gateway or null) && r.gateway != "" then
+              r.gateway
+            else if builtins.isString (facts.via4 or null) && facts.via4 != "" then
+              facts.via4
+            else if builtins.isString (facts.via6 or null) && facts.via6 != "" then
+              facts.via6
+            else
+              throw "FS-481: ECMP/liveness member is missing a gateway";
+          table =
+            if builtins.isInt (r.tableId or null) then
+              r.tableId
+            else
+              throw "FS-481: ECMP/liveness member is missing its policy routing table";
+          destination =
+            if builtins.isString (r.dst or null) then
+              r.dst
+            else
+              throw "FS-481: ECMP/liveness member is missing its destination prefix";
+          liveness = facts.liveness or null;
+          multipath = facts.multipath or null;
+          loc = interfaceAndLocalForGateway gateway;
+        in
+        {
+          inherit destination gateway table;
+          interface = loc.interface;
+          localAddress = loc.localAddress;
+          livenessRequired = builtins.isAttrs liveness && (liveness.required or false) == true;
+          multipathAuthority =
+            if builtins.isAttrs multipath then multipath.authority or null else null;
+        }
+      ) selectedRoutes
+    );
+
   output = {
     netdevs = pppoeVlanBridge.netdevs or { };
     networks = interfaceUnitsWithUniquePolicyRoutes;
@@ -806,76 +906,12 @@ let
       else
         [ ];
     inherit renderedInterfaceNames;
-    hasMultipathRoute = lib.any (
-      network: lib.any (route: (route.MultiPathRoute or null) != null) (network.routes or [ ])
-    ) (builtins.attrValues interfaceUnits.interfaceUnits);
-    ecmpMembers =
-      let
-        allRoutes = lib.concatLists (
-          lib.mapAttrsToList (_: routes: listOrEmpty routes) (policyRouting.rawRoutesByInterface or { })
-        );
-        multipathRoutes = lib.filter (
-          route:
-          builtins.isAttrs (route._s88Multipath or null) && ((route._s88Multipath.authority or null) != null)
-        ) allRoutes;
-        p2pPeers = import ./container-networks/policy-routing/peers.nix { inherit lib util; };
-        interfaceAndLocalForGateway =
-          gateway:
-          let
-            family = if lib.hasInfix ":" gateway then 6 else 4;
-            matches = lib.filter (
-              name:
-              (
-                if family == 6 then
-                  p2pPeers.ipv6PeerFor127 (p2pPeers.addressForFamily 6 (interfaces.${name} or { }))
-                else
-                  p2pPeers.ipv4PeerFor31 (p2pPeers.addressForFamily 4 (interfaces.${name} or { }))
-              ) == gateway
-            ) interfaceView.interfaceNames;
-          in
-          if matches == [ ] then
-            throw "FS-481: multipath ECMP gateway ${gateway} does not resolve to a modeled p2p interface; declare the peer interface in the CPM forwarding model instead of assuming one"
-          else if builtins.length matches > 1 then
-
-            throw
-              "FS-481: multipath ECMP gateway ${gateway} resolves to ${toString (builtins.length matches)} modeled p2p interfaces; the renderer will not choose one"
-          else
-            let
-              name = builtins.head matches;
-            in
-            {
-              interface = renderedInterfaceNames.${name};
-              localAddress = p2pPeers.addressForFamily family (interfaces.${name} or { });
-            };
-      in
-      lib.unique (
-        map (
-          route:
-          let
-            gateway =
-              if route ? Gateway && builtins.isString route.Gateway then
-                route.Gateway
-              else
-                throw "FS-481: multipath ECMP member is missing a gateway";
-            table =
-              if route ? _s88Table && builtins.isInt route._s88Table then
-                route._s88Table
-              else
-                throw "FS-481: multipath ECMP member is missing its policy routing table";
-            destination =
-              if route ? Destination && builtins.isString route.Destination then
-                route.Destination
-              else
-                throw "FS-481: multipath ECMP member is missing its destination prefix";
-            loc = interfaceAndLocalForGateway gateway;
-          in
-          {
-            inherit destination gateway table;
-            interface = loc.interface;
-            localAddress = loc.localAddress;
-          }
-        ) multipathRoutes
-      );
+    hasMultipathRoute =
+      lib.any (
+        network: lib.any (route: (route.MultiPathRoute or null) != null) (network.routes or [ ])
+      ) (builtins.attrValues interfaceUnits.interfaceUnits)
+      || lib.any (member: member.multipathAuthority != null) ecmpMembers;
+    inherit ecmpMembers;
     fabricBfdPeers =
       let
         p2pPeers = import ./container-networks/policy-routing/peers.nix { inherit lib util; };

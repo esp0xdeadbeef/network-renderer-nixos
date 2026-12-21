@@ -21,11 +21,12 @@ let
 
   selectorConfig =
     let
-      peers = lib.unique (map (member: member.gateway) ecmpMembers);
+      livenessMembers = builtins.filter (member: member.livenessRequired or false) ecmpMembers;
+      peers = lib.unique (map (member: member.gateway) livenessMembers);
       bfdPeers = lib.concatMapStrings (
         peer:
         let
-          member = builtins.head (lib.filter (m: m.gateway == peer) ecmpMembers);
+          member = builtins.head (lib.filter (m: m.gateway == peer) livenessMembers);
         in
         ''
           peer ${peer} interface ${member.interface} local-address ${member.localAddress}
@@ -38,9 +39,10 @@ let
         member:
         let
           family = if lib.hasInfix ":" member.destination then "ipv6" else "ip";
+          bfdSuffix = if member.livenessRequired or false then " bfd" else "";
         in
         ''
-          ${family} route ${member.destination} ${member.gateway} table ${builtins.toString member.table} bfd
+          ${family} route ${member.destination} ${member.gateway} table ${builtins.toString member.table}${bfdSuffix}
         ''
       ) ecmpMembers;
     in

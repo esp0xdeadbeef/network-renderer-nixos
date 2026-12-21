@@ -60,6 +60,7 @@ let
       // {
         forwardPairs = map (resolveNames [ "iifname" "oifname" ]) (canonicalRules.forwardPairs or [ ]);
         inputPairs = map (resolveNames [ "iifname" "oifname" ]) (canonicalRules.inputPairs or [ ]);
+        outputPairs = map (resolveNames [ "iifname" "oifname" ]) (canonicalRules.outputPairs or [ ]);
       }
       // lib.optionalAttrs (canonicalRules ? natInterfaces4) {
         natInterfaces4 = map interfaceResolver.resolveInterfaceName (canonicalRules.natInterfaces4 or [ ]);
@@ -76,6 +77,7 @@ let
       {
         forwardPairs = resolvedRules.forwardPairs or [ ];
         inputPairs = resolvedRules.inputPairs or [ ];
+        outputPairs = resolvedRules.outputPairs or [ ];
         runtimeAddressSets = (resolvedRules.runtimeAddressSets or { }) // extraRuntimeAddressSets;
         outputEgressInterfaces = lib.unique (
           lib.filter builtins.isString (wanIfs ++ extraOutputEgressInterfaces)

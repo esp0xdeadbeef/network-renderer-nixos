@@ -15,7 +15,7 @@ let
   serviceFor = lane: {
     name = "s88-lane-health-${sanitize lane}";
     value = {
-      description = "Gate core lane ${lane} when its egress fails";
+      description = "Monitor core lane ${lane} carrier for liveness diagnostics";
       wantedBy = [ "multi-user.target" ];
       after = [ "network-pre.target" ];
       path = [
@@ -34,15 +34,13 @@ let
           exit 0
         fi
 
-        # The lane is a modeled p2p fabric link.  Probe its carrier/LOWER_UP
-        # state, not ICMP echo to the peer address: the peer core's modeled
-        # input firewall drops echo requests (it admits only the relation-authorized
-        # traffic), so a peer ping fails even while the lane is healthy and the
-        # timer would gate every working VPN lane down after maxConsecutiveFailures
-        # (~2 minutes).  A peer whose provider health check withdraws its lane
-        # administratively down turns off carrier on this veth pair, which this
-        # observes without inventing a firewall allowance.
-        ip link set "$lane" up 2>/dev/null || true
+        # FS-483: carrier loss on a modeled p2p fabric link is withdrawn by the
+        # liveness control plane (BFD/FRR member route withdrawal), never by
+        # admin-toggling the lane.  Toggling the local lane down and up caused a
+        # route flap and tore active flows; this unit only probes LOWER_UP and
+        # reports state.  It leaves the interface's admin state untouched so
+        # provider/carrier-down and deliberate admin-down are observed, not
+        # undone, and recovery is immediate when carrier returns.
         if ip -o link show "$lane" 2>/dev/null | grep -q 'LOWER_UP'; then
           touch "$marker"
           rm -f "$fails"
@@ -50,21 +48,18 @@ let
         fi
 
         if [ -e "$marker" ]; then
-          ip link set "$lane" down 2>/dev/null || true
-          rm -f "$marker"
+          echo "[lane-health] $lane lost carrier after it was up; liveness/FRR withdraws member routes (lane left up)" >&2
+          exit 0
+        fi
+
+        n=$(cat "$fails" 2>/dev/null || echo 0)
+        n=$((n + 1))
+        echo "$n" > "$fails"
+        if [ "$n" -ge ${toString maxConsecutiveFailures} ]; then
           echo 0 > "$fails"
-          echo "[lane-health] $lane lost carrier after it was up; gated the lane" >&2
+          echo "[lane-health] $lane never gained carrier in $n probes; liveness/FRR owns withdrawal (lane left up)" >&2
         else
-          n=$(cat "$fails" 2>/dev/null || echo 0)
-          n=$((n + 1))
-          echo "$n" > "$fails"
-          if [ "$n" -ge ${toString maxConsecutiveFailures} ]; then
-            ip link set "$lane" down 2>/dev/null || true
-            echo 0 > "$fails"
-            echo "[lane-health] $lane never gained carrier in $n probes; gated the lane" >&2
-          else
-            echo "[lane-health] $lane carrier not up yet ($n/${toString maxConsecutiveFailures}); lane still up" >&2
-          fi
+          echo "[lane-health] $lane carrier not up yet ($n/${toString maxConsecutiveFailures}); lane still up" >&2
         fi
       '';
     };
@@ -77,7 +72,7 @@ in
       map (lane: {
         name = "s88-lane-health-${sanitize lane}";
         value = {
-          description = "Periodic egress probe for core lane ${lane}";
+          description = "Periodic carrier probe for core lane ${lane}";
           wantedBy = [ "timers.target" ];
           timerConfig = {
             OnBootSec = "20s";

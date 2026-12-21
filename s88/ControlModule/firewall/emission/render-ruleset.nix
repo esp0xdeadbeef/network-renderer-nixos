@@ -7,6 +7,7 @@
   forwardPolicy ? "drop",
   forwardPairs ? [ ],
   inputPairs ? [ ],
+  outputPairs ? [ ],
   forwardRules ? [ ],
   inputRules ? [ ],
   outputRules ? [ ],
@@ -381,9 +382,18 @@ let
       # ingress, and spelling an `oifname` for it would both fail to render (an
       # empty interface expression) and, if it did render, check a chain the
       # traffic is not in.
+      hasIn = inIfs != null && inIfs != [ ] && inIfs != "";
+      hasOut = outIfs != null && outIfs != [ ] && outIfs != "";
       interfacePart =
-        "iifname ${renderIfExpr inIfs}"
-        + lib.optionalString (outIfs != null && outIfs != [ ] && outIfs != "") " oifname ${renderIfExpr outIfs}";
+        if !hasIn && !hasOut then
+          abort "s88/ControlModule/firewall/emission/render-ruleset.nix: pair has neither iifname nor oifname"
+        else
+          lib.concatStringsSep " " (
+            builtins.filter (part: part != "") [
+              (lib.optionalString hasIn "iifname ${renderIfExpr inIfs}")
+              (lib.optionalString hasOut "oifname ${renderIfExpr outIfs}")
+            ]
+          );
 
       ruleText =
         matchPart:
@@ -631,6 +641,7 @@ let
   );
   taggedOutput = ruleTag.assignChain "fw-out" (
     outputPreamble
+    ++ (lib.concatMap renderPairRules outputPairs)
     ++ rawRuleEntries "out-raw" outputRules
     ++ outputRouterErrorEntries
     ++ outputEgressEntries
