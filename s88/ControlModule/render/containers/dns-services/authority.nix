@@ -235,7 +235,7 @@ let
     if builtins.all validRequesterPolicy requesterPolicies then
       true
     else
-      fail "DNS_LOCAL_ONLY_AUTHORITY_LEAK" "a provider requester policy is not a source-scoped allow or refuse_non_local action (FS-560-SMS-020)";
+      fail "DNS_LOCAL_ONLY_AUTHORITY_LEAK" "a provider requester policy is not a source-scoped allow or refuse_non_local action (FS-560)";
 
   rootForwarders =
     if recursionMode == null then

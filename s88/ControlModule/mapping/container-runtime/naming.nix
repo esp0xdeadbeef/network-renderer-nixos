@@ -21,7 +21,7 @@ let
     if builtins.isAttrs logicalNode && logicalNode != { } then
       lib.concatStringsSep "-" (field "enterprise" ++ field "site" ++ field "name")
     else
-      throw "FS-310-HDS-010-SDS-010-SMS-120: unit '${unitName}' has no modeled logicalNode; the renderer must not derive a qualified container name by splitting the unit id";
+      throw "FS-310: unit '${unitName}' has no modeled logicalNode; the renderer must not derive a qualified container name by splitting the unit id";
 
   splitQualifiedUnitId = unitName: {
     local = lookup.runtimeTargetIdForUnit unitName;

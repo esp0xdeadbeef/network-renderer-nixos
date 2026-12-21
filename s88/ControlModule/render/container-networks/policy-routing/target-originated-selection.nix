@@ -6,7 +6,7 @@
 }:
 
 let
-  traceId = "FS-315-HDS-010-SDS-010-SMS-020";
+  traceId = "FS-315";
   interfaceNames = builtins.attrNames interfaces;
 
   selection = targetOriginatedSelection;

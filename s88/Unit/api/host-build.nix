@@ -61,7 +61,7 @@ let
         else
           throw ''
             s88/Unit/api/host-build.nix: 'controlPlaneOut' (pre-built CPM output) is required.
-            Per FS-310-HDS-010-SDS-010-SMS-100, renderers consume ONLY CPM output.
+            Per FS-310, renderers consume ONLY CPM output.
             The pipeline (compiler -> NFM -> CPM) must run in the host repo, not inside the renderer.
           '';
 

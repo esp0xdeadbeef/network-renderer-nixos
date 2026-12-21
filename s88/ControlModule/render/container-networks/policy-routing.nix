@@ -146,7 +146,7 @@ let
             else if family == 4 then
               "ipv4"
             else
-              throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' states an unsupported family ${builtins.toJSON family}"
+              throw "FS-310: canonicalPolicyRules entry for '${targetLabel}' states an unsupported family ${builtins.toJSON family}"
           )
         else
           "both";
@@ -165,11 +165,11 @@ let
   validated =
     if plan == null then
       (if hasPolicyScope then
-        throw "FS-310-HDS-040-SDS-010-SMS-101: the bundle publishes no 'canonicalPolicyRules' for target '${targetLabel}', which carries policy scope; the renderer will not build policy rules (network-realization-schema b041584)"
+        throw "FS-310: the bundle publishes no 'canonicalPolicyRules' for target '${targetLabel}', which carries policy scope; the renderer will not build policy rules (network-realization-schema b041584)"
        else
         [ ])
     else if !(builtins.isList plan) then
-      throw "FS-310-HDS-040-SDS-010-SMS-101: 'canonicalPolicyRules' for target '${targetLabel}' must be a list (got ${builtins.toJSON plan})"
+      throw "FS-310: 'canonicalPolicyRules' for target '${targetLabel}' must be a list (got ${builtins.toJSON plan})"
     else
       plan;
 
@@ -248,17 +248,17 @@ let
       modelKey = if hasIif then interfaceKeyForRenderedName iif else interfaceKeyForTable (rule.table or null);
     in
     if !(builtins.isAttrs rule) || !(builtins.isInt (rule.priority or null)) || !(builtins.isInt (rule.table or null)) then
-      throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' must state an integer priority and table (got ${builtins.toJSON rule})"
+      throw "FS-310: canonicalPolicyRules entry for '${targetLabel}' must state an integer priority and table (got ${builtins.toJSON rule})"
     else if !hasIif && modelKey == null then
       # A global rule must name a table some modelled interface of this target
       # publishes; otherwise there is no unit to carry it and no authority for
       # the table.
-      throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' states no ingress interface and table ${toString (rule.table or null)}, which no modelled interface publishes (interfaces: ${builtins.concatStringsSep ", " (map nameLineOf interfaceNames)}); the renderer will not invent a table owner (got ${builtins.toJSON rule})"
+      throw "FS-310: canonicalPolicyRules entry for '${targetLabel}' states no ingress interface and table ${toString (rule.table or null)}, which no modelled interface publishes (interfaces: ${builtins.concatStringsSep ", " (map nameLineOf interfaceNames)}); the renderer will not invent a table owner (got ${builtins.toJSON rule})"
     else if hasIif && modelKey == null then
       # A rule whose `iif` names no published interface name of this target is a
       # producer defect, not something to rename here -- the same closed answer
       # the route slice gives.
-      throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' names ingress '${iif}', which resolves to no modelled interface of this target (interfaces: ${builtins.concatStringsSep ", " (map nameLineOf interfaceNames)}); the renderer will not attach a rule set to an interface it cannot identify (got ${builtins.toJSON rule})"
+      throw "FS-310: canonicalPolicyRules entry for '${targetLabel}' names ingress '${iif}', which resolves to no modelled interface of this target (interfaces: ${builtins.concatStringsSep ", " (map nameLineOf interfaceNames)}); the renderer will not attach a rule set to an interface it cannot identify (got ${builtins.toJSON rule})"
     else
       acc
       // {
@@ -279,15 +279,15 @@ let
       derivation = runtimeDerivationBySourceFile sourceFile;
     in
     if fromIsPath && toIsPath then
-      throw "FS-310-HDS-040-SDS-010-SMS-101: dynamic canonicalPolicyRules entry for '${targetLabel}' cannot have both a file-backed from and to (got ${builtins.toJSON rule})"
+      throw "FS-310: dynamic canonicalPolicyRules entry for '${targetLabel}' cannot have both a file-backed from and to (got ${builtins.toJSON rule})"
     else if !(builtins.isInt (rule.priority or null)) || !(builtins.isInt (rule.table or null)) then
-      throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' must state an integer priority and table (got ${builtins.toJSON rule})"
+      throw "FS-310: canonicalPolicyRules entry for '${targetLabel}' must state an integer priority and table (got ${builtins.toJSON rule})"
     else if !hasIif && modelKey == null then
-      throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' states no ingress interface and table ${toString (rule.table or null)}, which no modelled interface publishes; the renderer will not invent a table owner"
+      throw "FS-310: canonicalPolicyRules entry for '${targetLabel}' states no ingress interface and table ${toString (rule.table or null)}, which no modelled interface publishes; the renderer will not invent a table owner"
     else if hasIif && modelKey == null then
-      throw "FS-310-HDS-040-SDS-010-SMS-101: canonicalPolicyRules entry for '${targetLabel}' names ingress '${iif}', which resolves to no modelled interface of this target"
+      throw "FS-310: canonicalPolicyRules entry for '${targetLabel}' names ingress '${iif}', which resolves to no modelled interface of this target"
     else if !(builtins.isInt (rule.family or null)) then
-      throw "FS-310-HDS-040-SDS-010-SMS-101: dynamic canonicalPolicyRules entry for '${targetLabel}' must state an integer family (got ${builtins.toJSON rule})"
+      throw "FS-310: dynamic canonicalPolicyRules entry for '${targetLabel}' must state an integer family (got ${builtins.toJSON rule})"
     else
       {
         interfaceName = renderedInterfaceNames.${modelKey};

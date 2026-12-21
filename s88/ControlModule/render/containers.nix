@@ -22,7 +22,7 @@ let
     if canonicalCollections ? ${name} && canonicalCollections.${name} != null then
       canonicalCollections.${name}
     else
-      throw "FS-310-HDS-040-SDS-010-SMS-100: canonical collection '${name}' is missing from the validated bundle's canonicalCollections. This renderer cannot map it and may not reconstruct it from the plain control-plane model -- that repair is what hid the loss of published facts. Repair upstream: network-realization-schema/schema/default.nix -> bundle.canonicalCollections must list every collection the producer publishes, and network-realization-model must then project it. Do not reintroduce the fallback here.";
+      throw "FS-310: canonical collection '${name}' is missing from the validated bundle's canonicalCollections. This renderer cannot map it and may not reconstruct it from the plain control-plane model -- that repair is what hid the loss of published facts. Repair upstream: network-realization-schema/schema/default.nix -> bundle.canonicalCollections must list every collection the producer publishes, and network-realization-model must then project it. Do not reintroduce the fallback here.";
 
   requiredCollections = [
     "canonicalRoutes"

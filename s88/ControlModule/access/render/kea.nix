@@ -97,7 +97,7 @@ let
     then
       raw
     else
-      throw "FS-465-HDS-010-SDS-010-SMS-020 / FS-470-HDS-010-SDS-010-SMS-090: renderer rejected an invalid DHCPv4 interface-MTU contract";
+      throw "FS-465 / FS-470: renderer rejected an invalid DHCPv4 interface-MTU contract";
 
   configJson = builtins.toJSON {
     Dhcp4 = {

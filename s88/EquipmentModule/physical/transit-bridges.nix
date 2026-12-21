@@ -64,7 +64,7 @@ let
   # Transit bridges are identified by explicit attach.vlan metadata
   # (set by CPM normalizeAttach from bridgeDef.vlan in inventory).
   # Naming-inference (tr[0-9]+ VLAN extraction) is prohibited per
-  # SMS FS-310-HDS-010-SDS-010-SMS-120.
+  # SMS FS-310.
   synthesizedTransitAttachments = lib.unique (
     builtins.filter (entry: entry != null) (
       lib.concatMap

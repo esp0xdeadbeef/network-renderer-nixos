@@ -1,1 +1,0 @@
-../shared/FS-380-HDS-020-SDS-010-SMS-050-CMC-001-fs380-internet-mode-renderer.sh

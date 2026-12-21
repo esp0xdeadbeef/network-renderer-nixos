@@ -322,11 +322,11 @@ let
     if intent == null then
       [ ]
     else if !(builtins.isAttrs intent) then
-      throw "FS-310-HDS-010-SDS-010-SMS-120: forwardingIntent is not an attribute set where normalizedExplicitForwardPairs was expected"
+      throw "FS-310: forwardingIntent is not an attribute set where normalizedExplicitForwardPairs was expected"
     else if builtins.isList (intent.normalizedExplicitForwardPairs or null) then
       intent.normalizedExplicitForwardPairs
     else
-      throw "FS-310-HDS-010-SDS-010-SMS-120: forwarding-intent layer published a forwardingIntent without normalizedExplicitForwardPairs, which it always emits; refusing to read that as 'no explicit forwarding pairs'";
+      throw "FS-310: forwarding-intent layer published a forwardingIntent without normalizedExplicitForwardPairs, which it always emits; refusing to read that as 'no explicit forwarding pairs'";
 
   explicitDnsServiceEgressPairs = lib.filter (
     pair:
@@ -423,11 +423,11 @@ else
     _selfRef = builtins.filter (f: builtins.elem f _nonLoopback) _fwd;
   in
   if _selfRef != [ ] then
-    throw "NixOS DNS renderer DNS_RENDERER_CONTRACT_DIVERGENCE: self-referential forwarder rejected without logging address material; GAMP: FS-540-HDS-010-SDS-010-SMS-035"
+    throw "NixOS DNS renderer DNS_RENDERER_CONTRACT_DIVERGENCE: self-referential forwarder rejected without logging address material; GAMP: FS-540"
   else if hasDnsRuntimeOriginEgress && !dnsEgressPolicyComplete then
-    throw "NixOS DNS renderer DNS_RENDERER_CONTRACT_DIVERGENCE: CPM DNS runtime-origin egress lacks one complete model-owned policy-routing selection; address material is intentionally omitted; GAMP: FS-540-HDS-010-SDS-010-SMS-035"
+    throw "NixOS DNS renderer DNS_RENDERER_CONTRACT_DIVERGENCE: CPM DNS runtime-origin egress lacks one complete model-owned policy-routing selection; address material is intentionally omitted; GAMP: FS-540"
   else if !validationAuthorityComplete then
-    throw "NixOS DNS renderer DNS_VALIDATION_AUTHORITY_EXTERNAL: controlled iterative authority is missing its harness scope or disagrees with the selected model-owned egress; address material is intentionally omitted; GAMP: FS-540-HDS-010-SDS-010-SMS-045"
+    throw "NixOS DNS renderer DNS_VALIDATION_AUTHORITY_EXTERNAL: controlled iterative authority is missing its harness scope or disagrees with the selected model-owned egress; address material is intentionally omitted; GAMP: FS-540"
   else if
     strictEgressFlag
     && forwarders == [ ]
@@ -440,7 +440,7 @@ else
       && validationAuthority != null
     )
   then
-    throw "NixOS DNS renderer DNS_STRICT_EGRESS_NO_UPSTREAM: strictEgress requires at least one static forwarder, registered upstream, or provider DNS file; address material is intentionally omitted; GAMP: FS-540-HDS-010-SDS-010-SMS-035"
+    throw "NixOS DNS renderer DNS_STRICT_EGRESS_NO_UPSTREAM: strictEgress requires at least one static forwarder, registered upstream, or provider DNS file; address material is intentionally omitted; GAMP: FS-540"
   else
     rec {
       inherit

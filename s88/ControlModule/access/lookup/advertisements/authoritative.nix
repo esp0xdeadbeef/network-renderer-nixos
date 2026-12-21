@@ -30,7 +30,7 @@ let
       builtins.isAttrs entry
       &&
         (entry.enabled
-          or (throw "FS-310-HDS-030-SDS-010-SMS-111: entry.enabled required by CPM provider contract, cannot default to true")
+          or (throw "FS-310: entry.enabled required by CPM provider contract, cannot default to true")
         ) != false
     ) raw;
 
@@ -382,16 +382,16 @@ let
           if builtins.isString (cpmRoutedPrefix.uplink or null) && cpmRoutedPrefix.uplink != "" then
             cpmRoutedPrefix.uplink
           else
-            throw "FS-310-HDS-010-SDS-010-SMS-110: CPM must provide uplink name in advertisements.ipv6Ra[].delegatedPrefix.uplink, cannot default to 'routed-prefix'";
+            throw "FS-310: CPM must provide uplink name in advertisements.ipv6Ra[].delegatedPrefix.uplink, cannot default to 'routed-prefix'";
         delegatedPrefixLength =
           cpmRoutedPrefix.delegatedPrefixLength
-            or (throw "FS-310-HDS-030-SDS-010-SMS-111: cpmRoutedPrefix.delegatedPrefixLength required by CPM provider contract, cannot default to 64");
+            or (throw "FS-310: cpmRoutedPrefix.delegatedPrefixLength required by CPM provider contract, cannot default to 64");
         perTenantPrefixLength =
           cpmRoutedPrefix.perTenantPrefixLength
-            or (throw "FS-310-HDS-030-SDS-010-SMS-111: cpmRoutedPrefix.perTenantPrefixLength required by CPM provider contract, cannot default to 64");
+            or (throw "FS-310: cpmRoutedPrefix.perTenantPrefixLength required by CPM provider contract, cannot default to 64");
         slot =
           cpmRoutedPrefix.slot
-            or (throw "FS-310-HDS-030-SDS-010-SMS-111: cpmRoutedPrefix.slot required by CPM provider contract, cannot default to 0");
+            or (throw "FS-310: cpmRoutedPrefix.slot required by CPM provider contract, cannot default to 0");
         sourceFile = cpmRoutedPrefix.sourceFile or null;
       }
     else if
@@ -453,7 +453,7 @@ in
         if builtins.isString (adv.domain or null) && adv.domain != "" then
           adv.domain
         else
-          throw "FS-310-HDS-010-SDS-010-SMS-110: CPM must provide DHCP domain in advertisements.dhcp4[].domain, cannot default to 'lan.'";
+          throw "FS-310: CPM must provide DHCP domain in advertisements.dhcp4[].domain, cannot default to 'lan.'";
     in
     {
       serviceName = "lan-${stem}";
@@ -505,7 +505,7 @@ in
         if builtins.isString (adv.domain or null) && adv.domain != "" then
           adv.domain
         else
-          throw "FS-310-HDS-010-SDS-010-SMS-110: CPM must provide DHCP domain in advertisements.dhcpv6[].domain, cannot default to 'lan.'";
+          throw "FS-310: CPM must provide DHCP domain in advertisements.dhcpv6[].domain, cannot default to 'lan.'";
     in
     {
       serviceName = "lan-${stem}";
@@ -549,7 +549,7 @@ in
         if dnssl != [ ] then
           builtins.head dnssl
         else
-          throw "FS-310-HDS-010-SDS-010-SMS-110: CPM must provide DHCP domain in advertisements.ipv6Ra[].dnssl, cannot default to 'lan.'";
+          throw "FS-310: CPM must provide DHCP domain in advertisements.ipv6Ra[].dnssl, cannot default to 'lan.'";
 
       domainSearch = if adv ? domainSearch then asStringList adv.domainSearch else dnssl;
       managed = requireBool "runtimeTarget.advertisements.ipv6Ra[${builtins.toString idx}].managed" (

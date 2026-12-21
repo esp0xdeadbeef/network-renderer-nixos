@@ -69,7 +69,7 @@ let
           && slot >= 0;
       in
       if !valid then
-        throw "FS-350-HDS-010-SDS-010-SMS-060: runtime routed-prefix candidate '${
+        throw "FS-350: runtime routed-prefix candidate '${
           toString (route.prefixName or route.tenant or "unnamed")
         }' lacks valid delegatedPrefixLength, perTenantPrefixLength, or slot metadata"
       else

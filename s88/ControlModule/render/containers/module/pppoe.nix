@@ -138,7 +138,7 @@ let
         credentials = clientConfig.credentials or { };
         pppName =
           clientConfig.runtimeInterface
-            or (throw "FS-310-HDS-030-SDS-010-SMS-111: clientConfig.runtimeInterface required by CPM provider contract, cannot default to 'ppp0'");
+            or (throw "FS-310: clientConfig.runtimeInterface required by CPM provider contract, cannot default to 'ppp0'");
         mtu = toString (clientConfig.mtu or 1492);
         defaultRouteLines =
           if clientConfig.defaultRoute or true then
@@ -305,11 +305,11 @@ let
         customerAddress = serverConfig.customerAddress;
         mtu = toString (
           serverConfig.mtu
-            or (throw "FS-310-HDS-030-SDS-010-SMS-111: serverConfig.mtu required by CPM provider contract, cannot default to 1492")
+            or (throw "FS-310: serverConfig.mtu required by CPM provider contract, cannot default to 1492")
         );
         maxSessions = toString (
           serverConfig.maxSessions
-            or (throw "FS-310-HDS-030-SDS-010-SMS-111: serverConfig.maxSessions required by CPM provider contract, cannot default to 32")
+            or (throw "FS-310: serverConfig.maxSessions required by CPM provider contract, cannot default to 32")
         );
         runtimeDirectory = "s88-pppoe-server";
         pidFile = "/run/${runtimeDirectory}/pppoe-server.pid";

@@ -38,7 +38,7 @@ lib.concatMap
     if destinations == [ ] then
       [ ]
     else if !valid then
-      throw "FS-230-HDS-010-SDS-010-SMS-040: incomplete protected runtime IPv6 destination forwarding contract"
+      throw "FS-230: incomplete protected runtime IPv6 destination forwarding contract"
     else
       [ {
         inherit (destination)
@@ -53,7 +53,7 @@ lib.concatMap
         outIf = builtins.head pair."out";
         protocol = match.proto;
         destinationPort = builtins.head dports;
-        action = pair.action or (throw "FS-230-HDS-010-SDS-010-SMS-040: runtime destination rule lacks action");
+        action = pair.action or (throw "FS-230: runtime destination rule lacks action");
         comment = builtins.substring 0 128 pair.comment;
         family = 6;
         inherit (pair)

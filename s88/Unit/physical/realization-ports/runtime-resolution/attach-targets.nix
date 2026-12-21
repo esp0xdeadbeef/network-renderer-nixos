@@ -76,7 +76,7 @@ let
         attachmentKind = if hasExplicitBridgeAttach then "bridge" else "synthetic";
       };
     };
-  # FS-500-HDS-010-SDS-010-SMS-050: runtime p2p bridge co-location.
+  # FS-500: runtime p2p bridge co-location.
   # Both endpoints of one modeled p2p link must share one runtime L2
   # attachment. When one endpoint resolves to an explicit realization
   # attachment (inventory bridge or direct link bridge) and the peer endpoint
@@ -145,7 +145,7 @@ let
           }
         else
           throw ''
-            ${file}: FS-500-HDS-010-SDS-010-SMS-050: split runtime attachment for modeled p2p link '${linkId}'
+            ${file}: FS-500: split runtime attachment for modeled p2p link '${linkId}'
 
             endpoint '${target.unitName or "<unknown>"}/${target.ifName or "<unknown>"}' has no explicit
             attachment, and peer endpoints of the same modeled link resolve to more than one runtime

@@ -95,9 +95,9 @@ let
             null;
         _validateReturnRule =
           if isReturnRule && connectionState == null then
-            throw "FS-230-HDS-010-SDS-010-SMS-030: reverse return rule '${ruleName}' carries no connection-state restriction (reverse-new-flow authority invention); encode stateful return via connectionState or model a distinct, independently authorized reverse relation"
+            throw "FS-230: reverse return rule '${ruleName}' carries no connection-state restriction (reverse-new-flow authority invention); encode stateful return via connectionState or model a distinct, independently authorized reverse relation"
           else if connectionState != null && !(builtins.elem connectionState recognizedConnectionStates) then
-            throw "FS-230-HDS-010-SDS-010-SMS-030: rule '${ruleName}' carries an unrecognized connectionState '${connectionState}'; recognized values: ${builtins.concatStringsSep ", " recognizedConnectionStates}"
+            throw "FS-230: rule '${ruleName}' carries an unrecognized connectionState '${connectionState}'; recognized values: ${builtins.concatStringsSep ", " recognizedConnectionStates}"
           else
             true;
         transportAuthority = rule.transportAuthority or null;
@@ -114,7 +114,7 @@ let
           if isAdmissible then
             true
           else
-            throw "FS-310-HDS-010-SDS-010-SMS-130: forwarding rule '${ruleName}' (${
+            throw "FS-310: forwarding rule '${ruleName}' (${
               builtins.concatStringsSep " -> " (inIfs ++ outIfs)
             }) carries transportAuthority.admissible = false (${
               transportAuthority.diagnostic or "no-diagnostic"

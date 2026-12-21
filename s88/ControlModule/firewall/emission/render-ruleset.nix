@@ -20,7 +20,7 @@
   natPostroutingRules6 ? [ ],
   clampMssInterfaces ? [ ],
   clampMssMtuByName ? { },
-  # FS-310-HDS-010-SDS-010-SMS-110: a rule whose address is learned at runtime
+  # FS-310: a rule whose address is learned at runtime
   # names a set here instead of carrying an address. Accepted so a producer can
   # state the deferral without the renderer inventing an address.
   runtimeAddressSets ? { },
@@ -191,7 +191,7 @@ let
     if runtime == [ ] then
       static
     else if static != [ ] || !validRuntime then
-      throw "FS-230-HDS-010-SDS-010-SMS-040: runtime IPv6 destination must be one protected /128 source with no static destination"
+      throw "FS-230: runtime IPv6 destination must be one protected /128 source with no static destination"
     else
 
       [ { family = 6; text = "ip6 daddr ::/128"; } ];
@@ -512,7 +512,7 @@ let
     (preambleEntry 1 "base-ct-established" "ct state established,related accept")
     # NO WAN BASELINE IN THE FORWARD CHAIN.
     #
-    # FS-310-HDS-010-SDS-010-SMS-110 / FS-170: forwarding is model permission,
+    # FS-310 / FS-170: forwarding is model permission,
     # not a platform convenience. A blanket `oifname "ppp0" accept` here made
     # every forwarded packet that left the PPPoE session pass, including
     # traffic for which the canonical collection had no allow pair. The core's
@@ -605,13 +605,15 @@ let
         }
       ];
 
-  mangleEntries = [
-    {
-      id = "mangle-clamp-egress";
-      text = "oifname ${renderIfExpr clampIfs} tcp flags syn tcp option maxseg size set rt mtu";
-    }
-  ]
-  ++ lib.concatMap clampEntriesFor clampIfs;
+  mangleEntries = lib.optionals (clampIfs != [ ]) (
+    [
+      {
+        id = "mangle-clamp-egress";
+        text = "oifname ${renderIfExpr clampIfs} tcp flags syn tcp option maxseg size set rt mtu";
+      }
+    ]
+    ++ lib.concatMap clampEntriesFor clampIfs
+  );
 
   taggedMangle = ruleTag.assignChain "mangle" mangleEntries;
 
@@ -643,7 +645,7 @@ let
           if builtins.isString (spec.type or null) && spec.type != "" then
             spec.type
           else
-            throw "FS-310-HDS-010-SDS-010-SMS-110: runtime address set '${name}' must state a type";
+            throw "FS-310: runtime address set '${name}' must state a type";
         flags =
           if builtins.isList (spec.flags or null) then
             lib.filter builtins.isString spec.flags

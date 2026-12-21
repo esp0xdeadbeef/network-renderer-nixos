@@ -39,7 +39,7 @@ let
       # branches true for different interfaces, and `builtins.head` then answered
       # with whichever came first in attribute order -- a fact the model never
       # stated, chosen by sorting. Ambiguity now answers nothing (null), which is
-      # the same closed answer as "no match": FS-310-HDS-010-SDS-010-SMS-120.
+      # the same closed answer as "no match": FS-310.
       exact = lib.filter (ifName: ifName == name) interfaceNames;
       rendered = lib.filter (ifName: renderedInterfaceNames.${ifName} == name) interfaceNames;
       modelRendered = lib.filter (

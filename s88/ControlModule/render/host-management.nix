@@ -45,7 +45,7 @@ let
   formatDiagnostic =
     diagnostic:
     let
-      traceId = diagnostic.traceId or "FS-982-HDS-010-SDS-010-SMS-120";
+      traceId = diagnostic.traceId or "FS-982";
       code = diagnostic.code or "HOST_MANAGEMENT_DIAGNOSTIC";
       sourceLayer = diagnostic.sourceLayer or "model";
       message = diagnostic.message or "Host-management materialization was suppressed";
@@ -57,12 +57,12 @@ let
   ) (map (entry: entry.site.hostManagement.runtimeTarget or null) managementEntries);
   cardinalityWarning =
     lib.optional (builtins.length runtimeTargets > 1)
-      "FS-982-HDS-010-SDS-010-SMS-120: HOST_MANAGEMENT_RUNTIME_TARGET_AMBIGUOUS [control-plane-model]: multiple site records select deployment host '${hostName}'; host-management output is suppressed";
+      "FS-982: HOST_MANAGEMENT_RUNTIME_TARGET_AMBIGUOUS [control-plane-model]: multiple site records select deployment host '${hostName}'; host-management output is suppressed";
   runtimeTarget = if builtins.length runtimeTargets == 1 then builtins.head runtimeTargets else null;
 
   _failClosed =
     lib.throwIf (managementEntries != [ ] && runtimeTarget == null)
-      "FS-982-HDS-010-SDS-010-SMS-120: HOST_MANAGEMENT_BINDING_MISSING [control-plane-model]: hostManagement is required by intent but no explicit deployment-host binding resolved to a runtime target; add hostManagement.logicalInterface, link, and addressAcquisition to the inventory deployment host";
+      "FS-982: HOST_MANAGEMENT_BINDING_MISSING [control-plane-model]: hostManagement is required by intent but no explicit deployment-host binding resolved to a runtime target; add hostManagement.logicalInterface, link, and addressAcquisition to the inventory deployment host";
 
   link = if runtimeTarget != null then runtimeTarget.link or null else null;
   acquisition = if runtimeTarget != null then runtimeTarget.addressAcquisition or null else null;
@@ -81,7 +81,7 @@ let
     && (acquisition.useDns or null) == false;
   invalidRuntimeWarning =
     lib.optional (runtimeTarget != null && !complete)
-      "FS-982-HDS-010-SDS-010-SMS-120: HOST_MANAGEMENT_RUNTIME_TARGET_INVALID [control-plane-model]: the selected record is incomplete or widens address-acquisition authority; host-management output is suppressed";
+      "FS-982: HOST_MANAGEMENT_RUNTIME_TARGET_INVALID [control-plane-model]: the selected record is incomplete or widens address-acquisition authority; host-management output is suppressed";
 
   matchingNetworkKeys =
     if !complete then
@@ -92,7 +92,7 @@ let
       );
   duplicateNetworkWarning =
     lib.optional (builtins.length matchingNetworkKeys > 1)
-      "FS-982-HDS-010-SDS-010-SMS-120: HOST_MANAGEMENT_DUPLICATE_OWNER [renderer]: more than one rendered network unit already owns the explicitly bound link '${
+      "FS-982: HOST_MANAGEMENT_DUPLICATE_OWNER [renderer]: more than one rendered network unit already owns the explicitly bound link '${
         if link == null then "<unset>" else link.name
       }'; host-management output is suppressed";
   selectedNetworkKey =

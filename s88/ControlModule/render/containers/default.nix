@@ -84,27 +84,14 @@ let
                 builtins.head matches
               else
                 throw ''
-                  FS-310-HDS-010-SDS-010-SMS-120: canonical firewall rules publish ${toString (builtins.length matches)} entries for runtime target '${runtimeTargetName}'.
+                  FS-310: canonical firewall rules publish ${toString (builtins.length matches)} entries for runtime target '${runtimeTargetName}'.
                     The renderer must not choose one by list order; the producer must publish one unambiguous record per target.
                 '';
         in
         mine;
     };
 
-  alarmModelForRenderedModel =
-    renderedModel: firewallArg:
-    import ./alarms.nix {
-      inherit
-        lib
-        cpm
-        renderedModel
-        ;
-      uplinks = inputs.uplinks;
-      interfaceView = (firewallArg.lookup or { }).interfaceView or null;
-      forwardingIntent = (firewallArg.lookup or { }).forwardingIntent or null;
-      communication = (firewallArg.lookup or { }).communication or null;
-      endpointMap = (firewallArg.lookup or { }).endpointMap or null;
-    };
+  alarmModelForRenderedModel = renderedModel: import ./alarms.nix { inherit lib renderedModel; };
 
   runtimeTargetByContainer =
     let
@@ -146,7 +133,7 @@ let
                   canonicalTarget.${name}
                 else
                   throw ''
-                    FS-267-HDS-010-SDS-010-SMS-010: canonical runtime target '${containerName}' publishes no '${name}'.
+                    FS-267: canonical runtime target '${containerName}' publishes no '${name}'.
                       The producer must publish this as a named field; a renderer may not
                       infer it, and the whole-node `facts` blob that used to hide the gap
                       is no longer published.
@@ -180,7 +167,7 @@ let
         firewallArgForModel containerName renderedModel
       );
       alarmModel = trace.emit "containers:${deploymentHostName}:${containerName}:alarms" (
-        alarmModelForRenderedModel renderedModel firewallArg
+        alarmModelForRenderedModel renderedModel
       );
     in
     trace.emit "containers:${deploymentHostName}:${containerName}:emission" (

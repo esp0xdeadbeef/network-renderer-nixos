@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Materialize one protected reservation identity set into runtime Kea + DNS.
 
-GAMP-ID: FS-970-HDS-010-SDS-010-SMS-010
-GAMP-ID: FS-970-HDS-010-SDS-010-SMS-020
-GAMP-ID: FS-970-HDS-010-SDS-010-SMS-040
+FS-ID: FS-970
+FS-ID: FS-970
+FS-ID: FS-970
 GAMP-SCOPE: software-module-construction
 
 Runtime counterpart of the SDS-010 "compose public assignment fields with a
@@ -78,7 +78,7 @@ def load_device(path: Path) -> dict[str, Any]:
     The protected value is either a bare identity string (a MAC for IPv4, a DUID
     for IPv6) or that string followed by an optional second line carrying the
     stable IID. The IID is a protected value in its own right
-    (FS-970-HDS-010-SDS-020-SMS-040, "matcher value ... Accepted public inventory
+    (FS-970, "matcher value ... Accepted public inventory
     or protected fragment"), and it cannot be derived from the DUID, so the
     source has to be able to supply it for the join to validate it against the
     reserved address.
@@ -260,7 +260,7 @@ def insert_reservations(
 
         handle = record.pop(HANDLE_FIELD)
         if scope is not None:
-            # FS-970-HDS-010-SDS-020-SMS-040: the access scope is a required
+            # FS-970: the access scope is a required
             # reservation fact. A record modelled for a different served scope
             # must never materialize here, or an endpoint reattachment would
             # leave the old and new scopes active together.

@@ -1,7 +1,0 @@
-{ ... }:
-
-{
-  imports = [
-    ./upstream-selector.nix
-  ];
-}

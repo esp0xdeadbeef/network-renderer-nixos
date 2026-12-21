@@ -292,7 +292,7 @@ in
       # several when a name matched more than one interface (a logical name that is
       # also another interface's alias, for instance), and the advertisement then
       # named whichever came first in attribute order -- a fact the model never
-      # stated (FS-310-HDS-010-SDS-010-SMS-120). A non-unique match is treated like
+      # stated (FS-310). A non-unique match is treated like
       # no match here; the caller keeps its existing `rawName` behaviour until the
       # passthrough itself is decided.
       if builtins.length matches == 1 then

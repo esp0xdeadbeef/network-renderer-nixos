@@ -23,7 +23,7 @@ let
       callIfFunction (import path);
 
   # NOTE: pathsFromOutPath, loadInputs, loadInputsFromOutPath removed (CMC-NIXOS-REMOVE-INTENT-INVENTORY).
-  # Per FS-310-HDS-010-SDS-010-SMS-100, renderers must consume ONLY CPM output.
+  # Per FS-310, renderers must consume ONLY CPM output.
   # Constructing filesystem paths to upstream intent.nix/inventory.nix is a violation.
   # Callers must provide already-loaded CPM-mediated data, not file paths.
 in

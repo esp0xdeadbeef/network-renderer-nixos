@@ -33,7 +33,7 @@ let
     then
       if !(builtins.isString device) || device == "" then
         throw ''
-          FS-267-HDS-010-SDS-010-SMS-010: overlay adapter '${modelled}' has no provider device.
+          FS-267: overlay adapter '${modelled}' has no provider device.
             interface: ${modelled}
             The bundle must carry `providerDevice` (the device the provider daemon
             creates). Without it this renderer can only wait for a name nobody

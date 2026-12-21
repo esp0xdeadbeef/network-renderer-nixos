@@ -55,7 +55,7 @@ let
       && (route.scope or null) != "link"
     then
       throw ''
-        FS-370-HDS-010-SDS-010-SMS-130: policy-table default has no next hop.
+        FS-370: policy-table default has no next hop.
           route:     ${route.destination} dev ${route.interfaceName}
           table:     ${toString route.table}
           interface: ${route.interfaceName}

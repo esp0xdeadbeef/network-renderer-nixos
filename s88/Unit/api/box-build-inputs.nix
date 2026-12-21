@@ -37,7 +37,7 @@ let
         else
           throw ''
             ${file}: cpm (control plane model) is required.
-            Per FS-310-HDS-010-SDS-010-SMS-100, renderers must consume CPM output,
+            Per FS-310, renderers must consume CPM output,
             not discover intent.nix/inventory.nix from disk.
           '';
 

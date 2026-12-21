@@ -5,7 +5,7 @@ let
   sourceLookup = import ./source.nix { inherit lib; };
 
   # NOTE: CMC-NIXOS-INTENT-CLEANUP: 'inventory' renamed to 'source'.
-  # Per FS-310-HDS-010-SDS-010-SMS-100/101, renderers consume ONLY CPM-mediated data.
+  # Per FS-310/101, renderers consume ONLY CPM-mediated data.
   # Callers must provide already-loaded source objects (CPM-extracted), not filesystem paths.
   query =
     { selector ? null

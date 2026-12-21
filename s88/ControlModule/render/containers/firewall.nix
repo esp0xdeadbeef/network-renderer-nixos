@@ -5,7 +5,7 @@
   source ? { },
   uplinks ? { },
   canonicalSites ? { },
-  # FS-310-HDS-010-SDS-010-SMS-110: this target slice of the published firewall
+  # FS-310: this target slice of the published firewall
   # rule set, in the model vocabulary. `null` means the producer published none,
   # which the firewall module reports if the target needs one.
   canonicalFirewallRules ? null,
@@ -139,75 +139,12 @@ let
     else
       { };
   policyModulePath = renderedModel.firewallPolicyPath or null;
-  assumptionFamily = renderedModel.assumptionFamily or null;
-  preferSiteNode = renderedModel.preferSiteNode or false;
-  strictEndpointBindings = renderedModel.strictEndpointBindings or false;
 
   forwardingIntent = import ../../firewall/lookup/forwarding-intent.nix {
-    inherit
-      lib
-      runtimeTarget
-      interfaces
-      wanIfs
-      lanIfs
-      uplinks
-      ;
+    inherit lib runtimeTarget interfaces;
   };
 
-  communication = import ../../firewall/lookup/communication-contract.nix {
-    inherit
-      lib
-      cpm
-      runtimeTarget
-      ;
-    canonicalCollections = { inherit canonicalSites; };
-  };
-
-  interfaceView = import ../../firewall/lookup/interface-view.nix {
-    inherit
-      lib
-      interfaces
-      wanIfs
-      lanIfs
-      ;
-  };
-
-  endpointMap = import ../../firewall/mapping/policy-endpoints.nix {
-    inherit
-      lib
-      interfaceView
-      runtimeTarget
-      roleName
-      unitName
-      preferSiteNode
-      strictEndpointBindings
-      ;
-    currentSite = communication.currentSite;
-    communicationContract = communication.communicationContract;
-    ownership = communication.ownership;
-  };
-
-  policyRelationForwardPairs = import ../../firewall/policy/relation-forward-pairs.nix {
-    inherit lib endpointMap;
-    communicationContract = communication.communicationContract;
-  };
-
-  routeForwardingIntent = forwardingIntent // {
-    policyRelationForwardPairs =
-      if
-        builtins.isList (forwardingIntent.normalizedExplicitForwardPairs or null)
-        && forwardingIntent.normalizedExplicitForwardPairs != [ ]
-        && (forwardingIntent.nodeForwarding.mode or null) == "explicit-selector-forwarding"
-        && (
-          (networkBehavior.isSelector or false)
-          || (networkBehavior.isUpstreamSelector or false)
-          || (networkBehavior.isDownstreamSelector or false)
-        )
-      then
-        [ ]
-      else
-        policyRelationForwardPairs;
-  };
+  routeForwardingIntent = forwardingIntent;
 
   dnsFacts = import ./dns-services/facts.nix {
     inherit lib renderedModel;
@@ -257,12 +194,7 @@ let
     // {
       inherit forwardingIntent;
       lookup = {
-        inherit
-          interfaceView
-          communication
-          endpointMap
-          ;
-        forwardingIntent = routeForwardingIntent;
+        inherit forwardingIntent;
       };
     };
 in
@@ -283,23 +215,13 @@ else
     // (
       if canonicalFirewallRules == null then { } else { inherit canonicalFirewallRules; }
     );
-    inherit interfaceView endpointMap;
-    communication = communication;
     forwardingIntent = routeForwardingIntent;
-    inherit
-      unitKey
-      unitName
-      roleName
-      policyModulePath
-      assumptionFamily
-      preferSiteNode
-      strictEndpointBindings
-      ;
     inherit
       runtimeTarget
       interfaces
       wanIfs
       lanIfs
+      policyModulePath
       ;
     extraOutputEgressInterfaces = providerEgressInterfaces;
     inherit (dnsExtraRules)

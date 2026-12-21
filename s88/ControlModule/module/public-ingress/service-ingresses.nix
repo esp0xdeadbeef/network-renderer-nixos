@@ -39,7 +39,7 @@ lib.concatMap
       service = serviceDefinitionFor item.site serviceName;
       _providerBinding =
         if providers != [ ] then true else fail "CPM service '${serviceName}' has no provider binding";
-      # FS-230-HDS-010-SDS-010-SMS-020: consume the explicit public-ingress
+      # FS-230: consume the explicit public-ingress
       # translation decision carried by the owning external allow relations.
       # translationMode = "none" is an explicit no-translation decision and
       # must suppress DNAT/SNAT materialization for this service tuple. A
@@ -59,7 +59,7 @@ lib.concatMap
         );
       translationMode =
         if translationModes == [ ] then
-          fail "FS-230-HDS-010-SDS-010-SMS-020: public-ingress service tuple '${serviceName}' has no owning relation declaring publicIngressTupleAuthority.translationMode (missing translation mode field; ambiguous translation binding) — refusing legacy DNAT materialization"
+          fail "FS-230: public-ingress service tuple '${serviceName}' has no owning relation declaring publicIngressTupleAuthority.translationMode (missing translation mode field; ambiguous translation binding) — refusing legacy DNAT materialization"
         else if builtins.length translationModes == 1 then
           builtins.head translationModes
         else

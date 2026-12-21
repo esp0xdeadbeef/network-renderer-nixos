@@ -1,5 +1,5 @@
 # CMC: Pipeline builders (buildCompiler, buildForwarding, buildControlPlane)
-# removed (CMC-NIXOS-REMOVE-INTENT-V2). Per FS-310-HDS-010-SDS-010-SMS-100,
+# removed (CMC-NIXOS-REMOVE-INTENT-V2). Per FS-310,
 # renderers must consume ONLY CPM output. Pipeline orchestration
 # (compiler → NFM → CPM) belongs in the nixos host repo or a harness,
 # NOT inside this renderer. The renderer's buildHostFromControlPlane

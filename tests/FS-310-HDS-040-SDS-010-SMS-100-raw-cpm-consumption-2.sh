@@ -1,1 +1,0 @@
-FS-310-HDS-040-SDS-010-SMS-100-raw-cpm-consumption.sh

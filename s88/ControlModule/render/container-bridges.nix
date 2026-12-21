@@ -154,13 +154,13 @@ let
       unbound = unboundInterfaces name;
     in
     lib.optional (targetPresent && builtins.length missing > 0) (
-      "FS-770-HDS-010-SDS-010-SMS-010: CONTAINER_HOST_BRIDGE_MISSING [platform-binding]: "
+      "FS-770: CONTAINER_HOST_BRIDGE_MISSING [platform-binding]: "
       + "container '${name}' on host '${hostName}' is bound to host bridge(s) "
       + lib.concatStringsSep ", " (map (b: "'${b}'") missing)
       + " that this host does not render; the container must not start unattached"
     )
     ++ lib.optional (builtins.length unbound > 0) (
-      "FS-770-HDS-010-SDS-010-SMS-010: CONTAINER_INTERFACE_UNBOUND [platform-binding]: "
+      "FS-770: CONTAINER_INTERFACE_UNBOUND [platform-binding]: "
       + "container '${name}' on host '${hostName}' declares interface(s) "
       + lib.concatStringsSep ", " (map (i: "'${i}'") unbound)
       + " with no host bridge in the binding"

@@ -4,7 +4,7 @@
   renderedModel,
   canonicalRoutes ? [ ],
   canonicalForwarding ? { },
-  # FS-310-HDS-040-SDS-010-SMS-101: the produced policy plan, sliced per target
+  # FS-310: the produced policy plan, sliced per target
   # in container-networks.nix and mapped, never rebuilt.
   canonicalPolicyRules ? [ ],
   canonicalFirewallRules ? [ ],

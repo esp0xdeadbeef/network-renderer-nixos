@@ -175,7 +175,7 @@ let
     # SLICE OF IT -- a filter over a published collection, the same operation
     # `canonicalRoutes` gets three lines below. It is deliberately NOT a
     # reconstruction: an absent slice stays absent, and the module fails closed
-    # (FS-310-HDS-040-SDS-010-SMS-101) when the target carries policy scope.
+    # (FS-310) when the target carries policy scope.
     containerModel = containerModel // {
       canonicalPolicyRules =
         if canonicalPolicyRules == [ ] then
@@ -278,11 +278,11 @@ let
     if intent == null then
       [ ]
     else if !(builtins.isAttrs intent) then
-      throw "FS-310-HDS-010-SDS-010-SMS-120: forwardingIntent is not an attribute set where normalizedExplicitForwardPairs was expected"
+      throw "FS-310: forwardingIntent is not an attribute set where normalizedExplicitForwardPairs was expected"
     else if builtins.isList (intent.normalizedExplicitForwardPairs or null) then
       intent.normalizedExplicitForwardPairs
     else
-      throw "FS-310-HDS-010-SDS-010-SMS-120: forwarding-intent layer published a forwardingIntent without normalizedExplicitForwardPairs, which it always emits; refusing to read that as 'no explicit forwarding pairs'";
+      throw "FS-310: forwarding-intent layer published a forwardingIntent without normalizedExplicitForwardPairs, which it always emits; refusing to read that as 'no explicit forwarding pairs'";
 
   dynamicSourceForwardRules =
     let
@@ -300,10 +300,10 @@ let
                 inherit sourceFile inIf outIf;
                 action =
                   pair.action
-                    or (throw "FS-310-HDS-030-SDS-010-SMS-111: pair.action required by CPM provider contract, cannot default to 'accept'");
+                    or (throw "FS-310: pair.action required by CPM provider contract, cannot default to 'accept'");
                 family =
                   pair.family
-                    or (throw "FS-310-HDS-030-SDS-010-SMS-111: pair.family required by CPM provider contract, cannot default to 6");
+                    or (throw "FS-310: pair.family required by CPM provider contract, cannot default to 6");
                 comment = pair.comment or "runtime-routed-prefix-public-egress";
               }) (pair."out" or [ ])
             ) (pair."in" or [ ])
@@ -323,7 +323,7 @@ let
                 inherit inIf outIf;
                 action =
                   pair.action
-                    or (throw "FS-310-HDS-030-SDS-010-SMS-111: pair.action required by CPM provider contract, cannot default to 'accept'");
+                    or (throw "FS-310: pair.action required by CPM provider contract, cannot default to 'accept'");
                 family = runtimePrefix.family or 6;
                 comment = pair.comment or "runtime-routed-prefix-public-egress";
                 deriveTenantPrefix = true;
@@ -526,13 +526,13 @@ let
                 then
                   null
                 else if !(builtins.isInt laneTableId) then
-                  throw "FS-310-HDS-010-SDS-010-SMS-120: lane '${laneAccess}' on interface '${ifName}' (target '${targetLabel}') carries no lane.tableId; the canonical bundle must publish the lane's policy table and the renderer must not elect one from route facts"
+                  throw "FS-310: lane '${laneAccess}' on interface '${ifName}' (target '${targetLabel}') carries no lane.tableId; the canonical bundle must publish the lane's policy table and the renderer must not elect one from route facts"
                 else if modeledTablesForLane == [ ] then
-                  throw "FS-310-HDS-010-SDS-010-SMS-120: lane '${laneAccess}' on interface '${ifName}' (target '${targetLabel}') publishes tableId ${toString laneTableId}, but no modeled canonical route installs a default in a lane on '${laneAccess}'; the lane's table and the lane's routes must come from the same canonical facts"
+                  throw "FS-310: lane '${laneAccess}' on interface '${ifName}' (target '${targetLabel}') publishes tableId ${toString laneTableId}, but no modeled canonical route installs a default in a lane on '${laneAccess}'; the lane's table and the lane's routes must come from the same canonical facts"
                 else if lib.elem laneTableId modeledTablesForLane then
                   laneTableId
                 else
-                  throw "FS-310-HDS-010-SDS-010-SMS-120: lane '${laneAccess}' on interface '${ifName}' (target '${targetLabel}') publishes tableId ${toString laneTableId}, but the modeled canonical routes for that lane install tables ${builtins.concatStringsSep "," (map toString modeledTablesForLane)} (${laneDefaultEvidence}); the renderer will not reconcile the two by choosing one";
+                  throw "FS-310: lane '${laneAccess}' on interface '${ifName}' (target '${targetLabel}') publishes tableId ${toString laneTableId}, but the modeled canonical routes for that lane install tables ${builtins.concatStringsSep "," (map toString modeledTablesForLane)} (${laneDefaultEvidence}); the renderer will not reconcile the two by choosing one";
             }
           ) (builtins.attrNames interfaces);
         in
@@ -834,11 +834,11 @@ let
             ) interfaceView.interfaceNames;
           in
           if matches == [ ] then
-            throw "FS-481-HDS-010-SDS-010-SMS-010: multipath ECMP gateway ${gateway} does not resolve to a modeled p2p interface; declare the peer interface in the CPM forwarding model instead of assuming one"
+            throw "FS-481: multipath ECMP gateway ${gateway} does not resolve to a modeled p2p interface; declare the peer interface in the CPM forwarding model instead of assuming one"
           else if builtins.length matches > 1 then
 
             throw
-              "FS-481-HDS-010-SDS-010-SMS-010: multipath ECMP gateway ${gateway} resolves to ${toString (builtins.length matches)} modeled p2p interfaces; the renderer will not choose one"
+              "FS-481: multipath ECMP gateway ${gateway} resolves to ${toString (builtins.length matches)} modeled p2p interfaces; the renderer will not choose one"
           else
             let
               name = builtins.head matches;
@@ -856,17 +856,17 @@ let
               if route ? Gateway && builtins.isString route.Gateway then
                 route.Gateway
               else
-                throw "FS-481-HDS-010-SDS-010-SMS-010: multipath ECMP member is missing a gateway";
+                throw "FS-481: multipath ECMP member is missing a gateway";
             table =
               if route ? _s88Table && builtins.isInt route._s88Table then
                 route._s88Table
               else
-                throw "FS-481-HDS-010-SDS-010-SMS-010: multipath ECMP member is missing its policy routing table";
+                throw "FS-481: multipath ECMP member is missing its policy routing table";
             destination =
               if route ? Destination && builtins.isString route.Destination then
                 route.Destination
               else
-                throw "FS-481-HDS-010-SDS-010-SMS-010: multipath ECMP member is missing its destination prefix";
+                throw "FS-481: multipath ECMP member is missing its destination prefix";
             loc = interfaceAndLocalForGateway gateway;
           in
           {

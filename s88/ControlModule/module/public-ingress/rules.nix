@@ -31,7 +31,7 @@ let
 
   renderMatch = match:
     let
-      proto = match.proto or (throw "FS-310-HDS-030-SDS-010-SMS-111: match.proto required by CPM provider contract, cannot default to 'any'");
+      proto = match.proto or (throw "FS-310: match.proto required by CPM provider contract, cannot default to 'any'");
       dports = listOr (match.dports or null);
       dportSet = "{ ${lib.concatStringsSep ", " (map toString dports)} }";
       protoText = if proto == "any" then "" else " meta l4proto ${proto}";
@@ -43,7 +43,7 @@ let
     in
     "${protoText}${dportText}";
 
-  # FS-230-HDS-010-SDS-010-SMS-020: translationMode = "none" is an explicit
+  # FS-230: translationMode = "none" is an explicit
   # no-translation decision — emit no DNAT for that service tuple. Only an
   # explicit translation-capable mode keeps the DNAT contract; an absent
   # decision (missing translationMode) is an ambiguous translation binding and
@@ -52,7 +52,7 @@ let
 
   requireTranslationDecision = forward:
     if (forward.translationMode or null) == null then
-      throw "FS-230-HDS-010-SDS-010-SMS-020: public-ingress service tuple '${forward.serviceName or forward.comment or "<unknown>"}' has no publicIngressTupleAuthority.translationMode (missing translation mode field; ambiguous translation binding) — refusing legacy DNAT materialization"
+      throw "FS-230: public-ingress service tuple '${forward.serviceName or forward.comment or "<unknown>"}' has no publicIngressTupleAuthority.translationMode (missing translation mode field; ambiguous translation binding) — refusing legacy DNAT materialization"
     else
       forward;
 
@@ -84,7 +84,7 @@ let
         ip saddr ${forward.targetIPv4} ct status dnat masquerade comment ${nftString "${forward.comment}-snat"}
       '';
 
-  # FS-310-HDS-010-SDS-010-SMS-130: renderRuntimeForward is a DNAT helper, and
+  # FS-310: renderRuntimeForward is a DNAT helper, and
   # a direct invocation on synthetic runtime facts must never materialize DNAT.
   # The forward must carry the CPM-artifact public-ingress authority record
   # that the runtime-forward normalization attaches after cross-checking the
@@ -101,7 +101,7 @@ let
       || !(builtins.isString (authority.translationMode or null))
       || authority.translationMode == ""
     then
-      throw "FS-310-HDS-010-SDS-010-SMS-130: runtime forward '${forward.comment or "<unknown>"}' invoked without a CPM-artifact public-ingress authority record (direct helper invocation on caller-supplied synthetic runtime facts) — refusing DNAT materialization (diagnostic.synthetic-core-ingress-authority, FS-310-HDS-020-SDS-010-SMS-075 negative case 3; RENDERER_LOCAL_POLICY_AUTHORITY, FS-310-HDS-040-SDS-010-SMS-101: direct helper arguments cannot create policy output absent from the CPM artifact)"
+      throw "FS-310: runtime forward '${forward.comment or "<unknown>"}' invoked without a CPM-artifact public-ingress authority record (direct helper invocation on caller-supplied synthetic runtime facts) — refusing DNAT materialization (diagnostic.synthetic-core-ingress-authority, FS-310 negative case 3; RENDERER_LOCAL_POLICY_AUTHORITY, FS-310: direct helper arguments cannot create policy output absent from the CPM artifact)"
     else
       forward;
 
@@ -117,7 +117,7 @@ let
       protocols = if listOr (forward.protocols or null) == [ ] then [ "tcp" "udp" ] else forward.protocols;
       inputDports = listOr (forward.inputDports or null);
       exceptTcpDports = listOr (forward.exceptTcpDports or null);
-      protectServiceDports = forward.protectServiceDports or (throw "FS-310-HDS-030-SDS-010-SMS-111: forward.protectServiceDports required by CPM provider contract, cannot default to true");
+      protectServiceDports = forward.protectServiceDports or (throw "FS-310: forward.protectServiceDports required by CPM provider contract, cannot default to true");
       comment = forward.comment or "s88-public-runtime-forward";
     in
     lib.concatMapStringsSep "\n"

@@ -147,7 +147,7 @@ let
             # identity token, under which every transit, policy and egress
             # interface also contributed its connected networks as tenant
             # networks. `roles.localAdapter` is the published fact
-            # (FS-310-HDS-020-SDS-010-SMS-060).
+            # (FS-310).
             if
               !(
                 builtins.isAttrs (iface.roles or null)

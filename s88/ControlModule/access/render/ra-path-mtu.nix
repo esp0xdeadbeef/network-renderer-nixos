@@ -17,9 +17,9 @@ let
       && contract.sourceOverlays != [ ];
 
   knownTraceIds = [
-    "FS-800-HDS-030-SDS-020-SMS-040"
-    "FS-470-HDS-010-SDS-010-SMS-090"
-    "FS-465-HDS-010-SDS-010-SMS-010"
+    "FS-800"
+    "FS-470"
+    "FS-465"
   ];
 
   validatedContract =
@@ -34,7 +34,7 @@ let
     then
       contract
     else
-      throw "FS-465-HDS-010-SDS-010-SMS-020 / FS-470-HDS-010-SDS-010-SMS-090: renderer rejected an invalid access RA path-MTU contract";
+      throw "FS-465 / FS-470: renderer rejected an invalid access RA path-MTU contract";
 
   validatedDiagnostic =
     if diagnostic == null then
@@ -50,10 +50,10 @@ let
     then
       diagnostic
     else
-      throw "FS-470-HDS-010-SDS-010-SMS-090: renderer rejected an invalid access RA path-MTU diagnostic";
+      throw "FS-470: renderer rejected an invalid access RA path-MTU diagnostic";
 
   missingDiagnostic = {
-    traceId = "FS-800-HDS-030-SDS-020-SMS-040";
+    traceId = "FS-800";
     code = "ACCESS_RA_PATH_MTU_MISSING";
     sourceLayer = "inventory";
     message = "Runtime delegated-prefix router advertisement has no explicit uplink path-MTU contract";

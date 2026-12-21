@@ -124,7 +124,7 @@ in
         inherit unitName containerName;
         interfaces = runtimeTarget.interfaces or { };
       };
-      # FS-310-HDS-020-SDS-010-SMS-060: the model publishes `policyRoutingSources`
+      # FS-310: the model publishes `policyRoutingSources`
       # and `networkBehavior` on the runtime target, or this render cannot say
       # which interfaces feed which policy table or what class the unit is. The
       # `or { }` / `or { keepInterfaceRoutesInMain = true; }` defaults that used to
@@ -137,7 +137,7 @@ in
         if runtimeTarget ? ${field} && runtimeTarget.${field} != null then
           runtimeTarget.${field}
         else
-          throw "FS-310-HDS-020-SDS-010-SMS-060: the model supplies no '${field}' for runtime target '${unitName}'. The renderer may not author it: which interfaces feed a policy table, and which class flags a unit carries, are model facts. The control-plane model must publish '${field}' on the runtime target under FS-310-HDS-020-SDS-010-SMS-060.";
+          throw "FS-310: the model supplies no '${field}' for runtime target '${unitName}'. The renderer may not author it: which interfaces feed a policy table, and which class flags a unit carries, are model facts. The control-plane model must publish '${field}' on the runtime target under FS-310.";
       policyRoutingSources = modelFactFor "policyRoutingSources";
       networkBehavior = modelFactFor "networkBehavior";
       # The prefixes an ingress selects are a model fact too
@@ -188,7 +188,7 @@ in
       # is true for exactly the nodes whose token matches, and everything else
       # became a LAN by exclusion -- transit, policy and egress interfaces
       # included. The model publishes `roles.wan` and `roles.localAdapter` on
-      # every interface (FS-310-HDS-020-SDS-010-SMS-060), so both are read here,
+      # every interface (FS-310), so both are read here,
       # and an interface with no published role record fails closed instead of
       # being classified by what it is not.
       roleForUnitInterface =
@@ -199,7 +199,7 @@ in
         if builtins.isAttrs (iface.roles or null) && builtins.isBool (iface.roles.${role} or null) then
           iface.roles.${role}
         else
-          throw "FS-310-HDS-020-SDS-010-SMS-060: interface '${ifName}' on unit '${unitName}' carries no published roles.${role}; the renderer must not classify an interface from sourceKind or from its name";
+          throw "FS-310: interface '${ifName}' on unit '${unitName}' carries no published roles.${role}; the renderer must not classify an interface from sourceKind or from its name";
     in
     {
       inherit roleConfig roleName runtimeTarget renderedInterfaces;
@@ -223,7 +223,7 @@ in
       # nodes whose token happens to match, and everything else became a LAN by
       # exclusion -- transit, policy and egress interfaces included. The model
       # publishes `roles.wan` and `roles.localAdapter` on every interface
-      # (FS-310-HDS-020-SDS-010-SMS-060), so both are read here, and an interface
+      # (FS-310), so both are read here, and an interface
       # that carries no published role record fails closed instead of being
       # classified by what it is not.
       wanInterfaceNames = map ifNameFor (

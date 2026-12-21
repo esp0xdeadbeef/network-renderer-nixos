@@ -34,9 +34,9 @@ let
     else if !(isReturnRuleOf rule) then
       true
     else if connectionStateOf rule == null then
-      throw "FS-230-HDS-010-SDS-010-SMS-030: reverse return rule '${ruleNameOf rule}' on '${targetName}' carries no connection-state restriction (reverse-new-flow authority invention); encode stateful return via connectionState or model a distinct, independently authorized reverse relation"
+      throw "FS-230: reverse return rule '${ruleNameOf rule}' on '${targetName}' carries no connection-state restriction (reverse-new-flow authority invention); encode stateful return via connectionState or model a distinct, independently authorized reverse relation"
     else if !(builtins.elem (connectionStateOf rule) recognizedConnectionStates) then
-      throw "FS-230-HDS-010-SDS-010-SMS-030: rule '${ruleNameOf rule}' on '${targetName}' carries an unrecognized connectionState '${connectionStateOf rule}'; recognized values: ${builtins.concatStringsSep ", " recognizedConnectionStates}"
+      throw "FS-230: rule '${ruleNameOf rule}' on '${targetName}' carries an unrecognized connectionState '${connectionStateOf rule}'; recognized values: ${builtins.concatStringsSep ", " recognizedConnectionStates}"
     else
       true;
 

@@ -6,7 +6,7 @@
 }:
 
 let
-  traceId = "FS-270-HDS-010-SDS-010-SMS-020";
+  traceId = "FS-270";
   interfaceNames = builtins.attrNames interfaces;
 
   matchesIdentity =
@@ -63,7 +63,7 @@ let
           true;
       incomingKey = interfaceKeyForIdentity "incomingInterface" (selector.incomingInterface or null);
       policyKey = interfaceKeyForIdentity "policyInterface" (selector.policyInterface or null);
-      # FS-315-HDS-010-SDS-010-SMS-020: the destination prefix's reachability
+      # FS-315: the destination prefix's reachability
       # route is owned by the far-side lane (`routeInterface`), and the rule's
       # table is that lane's table (the ingress lane only supplies the `iif`).
       # Fall back to the policy lane for selectors that name no route lane.

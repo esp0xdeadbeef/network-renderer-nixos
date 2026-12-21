@@ -135,7 +135,7 @@ rec {
           { }
         else
           throw ''
-            FS-380-HDS-020-SDS-010-SMS-050: interface '${ifName}' for unit '${unitName}' is missing CPM interfaceClass
+            FS-380: interface '${ifName}' for unit '${unitName}' is missing CPM interfaceClass
 
             The NixOS renderer must consume explicit CPM interfaceClass data and must not reconstruct interface
             role semantics from sourceKind, backingRef, lane names, role names, or inventory.

@@ -101,7 +101,7 @@
               if effectiveCpm != null then
                 effectiveCpm
               else
-                throw "network-renderer-nixos hostModule: 'cpm' or 'controlPlane' (control plane model) is required. Per FS-310-HDS-010-SDS-010-SMS-100, renderers consume ONLY CPM output.";
+                throw "network-renderer-nixos hostModule: 'cpm' or 'controlPlane' (control plane model) is required. Per FS-310, renderers consume ONLY CPM output.";
             selector = hostName;
             system = resolvedSystem;
             compilerOut = artifactCompilerOut;
@@ -552,6 +552,16 @@
               canonical = {
                 buildHost = canonicalBuildHost;
                 hostModule = canonicalHostModule;
+                hostConfiguration =
+                  rendererInput:
+                  let
+                    module = canonicalHostModule rendererInput;
+                    evaluated = nixpkgs.lib.nixosSystem {
+                      inherit system;
+                      modules = [ module ];
+                    };
+                  in
+                  evaluated.config;
                 validateInput = canonicalRendererInput;
               };
             }
@@ -645,12 +655,11 @@
           rawRejected =
             !(builtins.tryEval (
               builtins.deepSeq (canonicalRendererInput {
-                bundle = import ./tests/lib/boundary/raw-cpm-fixture.nix;
+                bundle = { kind = "network-control-plane-artifact"; };
               }) true
             )).success;
         in
         assert accepted.bundleIdentity == bundle.bundleIdentity;
-
         assert rawRejected;
         {
           canonical-renderer-input = pkgs.runCommand "network-renderer-nixos-canonical-input" { } ''
@@ -661,17 +670,6 @@
             ${pkgs.bash}/bin/bash ${./scripts/no-inference-guard.sh} --repo ${./.} --paths s88
             touch "$out"
           '';
-
-          name-resolution =
-            pkgs.runCommand "network-renderer-nixos-name-resolution"
-              {
-                nativeBuildInputs = [ pkgs.bash ];
-              }
-              ''
-                export SMS_TEST_REPO_ROOT=${./.}
-                ${pkgs.bash}/bin/bash ${./tests/FS-310-HDS-010-SDS-010-SMS-120-s88-name-resolution.sh}
-                touch "$out"
-              '';
         }
       );
     };

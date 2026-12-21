@@ -11,7 +11,7 @@
 # which maps that collection to systemd-networkd and fails closed with this path
 # when the bundle carries policy scope but publishes no plan.
 #
-# The same files were named in FS-310-HDS-040-SDS-010-SMS-101 and
-# FS-380-HDS-020-SDS-010-SMS-050; the contract entry that keeps them gone is
+# The same files were named in FS-310 and
+# FS-380; the contract entry that keeps them gone is
 # network-realization-model/lib/renderer-input-contract.nix ("canonicalPolicyRules").
-throw "FS-310-HDS-040-SDS-010-SMS-101: policy is not built in the renderer; use canonicalPolicyRules from network-control-plane-model (via network-realization-model)"
+throw "FS-310: policy is not built in the renderer; use canonicalPolicyRules from network-control-plane-model (via network-realization-model)"

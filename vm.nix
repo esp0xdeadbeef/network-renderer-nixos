@@ -44,7 +44,7 @@ let
     else if vmInput ? cpmPath then
       api.renderer.loadControlPlane vmInput.cpmPath
     else
-      throw "network-renderer-nixos: vm input must define 'cpm' or 'cpmPath' (CPM output). Per FS-310-HDS-010-SDS-010-SMS-100, renderers consume ONLY CPM output.";
+      throw "network-renderer-nixos: vm input must define 'cpm' or 'cpmPath' (CPM output). Per FS-310, renderers consume ONLY CPM output.";
 
   resolvedInventory =
     if vmInput ? inventory then

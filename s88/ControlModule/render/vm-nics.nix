@@ -94,10 +94,10 @@ let
   # (no explicit NIC set, a duplicate nicId, a vhost NIC with no `hostAdapter` or
   # `model`) rendered *successfully* with the QEMU NIC output silently suppressed.
   # The rendered host then had no network and every layer reported success -- the
-  # exact failure mode FS-982-HDS-010-SDS-010-SMS-130 exists to prevent. A warning
+  # exact failure mode FS-982 exists to prevent. A warning
   # in the renderer is a decision to continue with less than the model asked for;
   # the renderer does not get to make that decision.
-  fail = code: message: throw "FS-982-HDS-010-SDS-010-SMS-130: ${code} [platform-binding]: ${message}";
+  fail = code: message: throw "FS-982: ${code} [platform-binding]: ${message}";
   _valid =
     if !targetPresent then
       (if bindingDeclaresVmTargets then

@@ -36,7 +36,7 @@ let
     else
       throw "network-renderer-nixos: host-bridge WAN for ${
         containerModel.unitName or containerModel.containerName or "unknown"
-      } must resolve exactly one canonical runtime interface name from the container assembly (usePrimaryHostBridge + renderedIfName); found ${toString (builtins.length candidates)}; GAMP: FS-320-HDS-020-SDS-010-SMS-020";
+      } must resolve exactly one canonical runtime interface name from the container assembly (usePrimaryHostBridge + renderedIfName); found ${toString (builtins.length candidates)}; GAMP: FS-320";
 
   ipv4Enabled = selectedUplink ? ipv4 && (selectedUplink.ipv4.enable or false);
   ipv4Dhcp = ipv4Enabled && (selectedUplink.ipv4.dhcp or false);

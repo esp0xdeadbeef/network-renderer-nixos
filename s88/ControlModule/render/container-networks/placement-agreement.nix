@@ -1,4 +1,4 @@
-# FS-310-HDS-020-SDS-010-SMS-060 (rendered policy route placement / lane
+# FS-310 (rendered policy route placement / lane
 # occurrence).
 #
 # A canonical route record carries five things that decide where the route is
@@ -81,5 +81,5 @@ in
         d = first.derived;
         c = first.canonical;
       in
-      throw "FS-310-HDS-020-SDS-010-SMS-060: a rendered route's place disagrees with the canonical record. Route identity (interface, table, dst, gateway, metric): rendered ('${ifName}', ${toString d.table}, '${toString d.dst}', '${toString d.gateway}', '${toString d.metric}') vs canonical ('${ifName}', ${toString c.table}, '${toString c.dst}', '${toString c.gateway}', '${toString c.metric}'). The renderer recomputed the output interface and table and then appended the canonical record beside the derived copy, so one model route becomes two target primitives in two tables. A renderer may not choose a route's table or lane occurrence. ${builtins.toString (builtins.length found)} disagreement(s) on interface '${ifName}'.";
+      throw "FS-310: a rendered route's place disagrees with the canonical record. Route identity (interface, table, dst, gateway, metric): rendered ('${ifName}', ${toString d.table}, '${toString d.dst}', '${toString d.gateway}', '${toString d.metric}') vs canonical ('${ifName}', ${toString c.table}, '${toString c.dst}', '${toString c.gateway}', '${toString c.metric}'). The renderer recomputed the output interface and table and then appended the canonical record beside the derived copy, so one model route becomes two target primitives in two tables. A renderer may not choose a route's table or lane occurrence. ${builtins.toString (builtins.length found)} disagreement(s) on interface '${ifName}'.";
 }

@@ -1,3 +1,0 @@
-{
-  assumptionFamily = "egress";
-}

@@ -90,7 +90,7 @@ let
           match:
           if
             (match.proto
-              or (throw "FS-310-HDS-030-SDS-010-SMS-111: match.proto required by CPM provider contract, cannot default to 'any'")
+              or (throw "FS-310: match.proto required by CPM provider contract, cannot default to 'any'")
             ) == proto
           then
             listOr (match.dports or null)

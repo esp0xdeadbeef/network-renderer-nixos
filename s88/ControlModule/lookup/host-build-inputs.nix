@@ -26,7 +26,7 @@ let
       '';
 
   # NOTE: intentPath/inventoryPath params removed (CMC-NIXOS-REMOVE-INTENT-INVENTORY).
-  # Per FS-310-HDS-010-SDS-010-SMS-100, renderers must consume ONLY CPM-mediated data.
+  # Per FS-310, renderers must consume ONLY CPM-mediated data.
   resolveBuildInputs =
     { selector ? null
     , hostname ? null

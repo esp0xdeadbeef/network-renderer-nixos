@@ -20,7 +20,7 @@ in
     # not answerable by taking the first: the answer would be the model's list
     # order, not the peer it names. `null` is the same closed answer every caller
     # already handles for "no address of this family"
-    # (FS-310-HDS-010-SDS-010-SMS-120).
+    # (FS-310).
     if builtins.length matches == 1 then stripCidr (builtins.head matches) else null;
 
   ipv4PeerFor31 =

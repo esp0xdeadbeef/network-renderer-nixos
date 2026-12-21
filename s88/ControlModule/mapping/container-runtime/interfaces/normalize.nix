@@ -141,7 +141,7 @@ let
           if
             !(builtins.isString (iface.renderedIfName or null)) || !(validInterfaceName iface.renderedIfName)
           then
-            throw "network-renderer-nixos: container interface ${ifName} of ${unitName} uses the primary host bridge but the canonical bundle carries no valid runtime interface name for it (renderedIfName must come from network-realization-schema, not from the renderer); GAMP: FS-320-HDS-020-SDS-010-SMS-020"
+            throw "network-renderer-nixos: container interface ${ifName} of ${unitName} uses the primary host bridge but the canonical bundle carries no valid runtime interface name for it (renderedIfName must come from network-realization-schema, not from the renderer); GAMP: FS-320"
           else
             iface.renderedIfName;
         realizationPortName =
@@ -215,7 +215,7 @@ let
           interfaceClass = iface.interfaceClass or { };
           # THE PUBLISHED ROLE RECORD, CARRIED THROUGH UNCHANGED.
           #
-          # FS-310-HDS-020-SDS-010-SMS-060 publishes `roles.{wan,uplink,transit,
+          # FS-310 publishes `roles.{wan,uplink,transit,
           # localAdapter,overlay}` per interface. This view dropped it, so the
           # consumers below classified from `sourceKind` -- the node's identity
           # token -- instead of reading the role the model states. Carrying the

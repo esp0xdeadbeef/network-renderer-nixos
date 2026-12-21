@@ -258,7 +258,7 @@ rec {
       target.role
     else
       throw ''
-        FS-267-HDS-010-SDS-010-SMS-010: runtime target '${unitName}' publishes no role record.
+        FS-267: runtime target '${unitName}' publishes no role record.
           Expected `roles = { primary = <role>; holds = [ <role> ... ]; };` -- the producer
           states the roles a target holds as a set so a co-located target can name every
           one. Reading the legacy scalar is a fallback for a bundle that predates the

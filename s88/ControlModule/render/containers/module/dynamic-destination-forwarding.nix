@@ -16,7 +16,7 @@ let
         else if rule.action == "accept" then
           "accept"
         else
-          throw "FS-230-HDS-010-SDS-010-SMS-040: unsupported runtime destination action";
+          throw "FS-230: unsupported runtime destination action";
     in
     pkgs.writeShellScript name ''
       set -u

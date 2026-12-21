@@ -9,7 +9,7 @@
 }:
 
 # NOTE: pathsFromOutPath usage removed (CMC-NIXOS-REMOVE-INTENT-INVENTORY).
-# Per FS-310-HDS-010-SDS-010-SMS-100, renderers must consume ONLY CPM output.
+# Per FS-310, renderers must consume ONLY CPM output.
 # Callers must provide already-loaded fabricInputs and globalInventory,
 # not filesystem paths to intent.nix/inventory.nix.
 

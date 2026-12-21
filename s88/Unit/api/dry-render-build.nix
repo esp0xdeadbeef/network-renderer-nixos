@@ -4,7 +4,7 @@
 }:
 
 # CMC-NIXOS-REMOVE-INTENT-V2: Pipeline builders removed.
-# Per FS-310-HDS-010-SDS-010-SMS-100, renderers must consume ONLY CPM output.
+# Per FS-310, renderers must consume ONLY CPM output.
 # The renderer must NOT run compiler→NFM→CPM internally via filesystem paths.
 # Pipeline orchestration belongs in a harness or host repo, not the renderer.
 # Use renderDryConfig with pre-built CPM output instead.

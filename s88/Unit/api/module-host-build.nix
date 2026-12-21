@@ -5,7 +5,7 @@
 }:
 
 # NOTE: This module previously accepted outPath and discovered intent.nix/inventory.nix
-# from disk via pathsFromOutPath. Per FS-310-HDS-010-SDS-010-SMS-100, renderers must
+# from disk via pathsFromOutPath. Per FS-310, renderers must
 # consume ONLY CPM output. The renderer now requires pre-built CPM output.
 #
 # Callers must provide:
@@ -25,7 +25,7 @@
 , containerDefaults ? { }
 , disabled ? { }
 , containerSelection ? { }
-  # FS-310-HDS-040-SDS-010-SMS-101: runtimeFacts carry NON-AUTHORITATIVE
+  # FS-310: runtimeFacts carry NON-AUTHORITATIVE
   # runtime facts only (e.g. publicIngress bridge interface, SNAT source
   # CIDR, runtime forward facts). Policy authority — which public-ingress
   # tuples may materialize firewall/DNAT output — comes exclusively from the
@@ -53,7 +53,7 @@ let
     else
       throw ''
         s88/Unit/api/module-host-build.nix: cpm or controlPlane (control plane model) is required.
-        Per FS-310-HDS-010-SDS-010-SMS-100, renderers must consume CPM output,
+        Per FS-310, renderers must consume CPM output,
         not discover intent.nix/inventory.nix from disk.
         Provide pre-built CPM output via the 'cpm' or 'controlPlane' parameter.
       '';
@@ -118,7 +118,7 @@ let
 
   artifactModule = import ../../ControlModule/api/artifact-module.nix { inherit debugPayload; };
 
-  # FS-310-HDS-040-SDS-010-SMS-101: the production host entry is the CPM-only
+  # FS-310: the production host entry is the CPM-only
   # consumption boundary for policy-bearing public-ingress output. The
   # public-ingress module receives the resolved CPM artifact as its sole
   # policy authority; runtimeFacts supply runtime facts only. Rendering

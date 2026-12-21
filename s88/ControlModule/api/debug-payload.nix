@@ -149,7 +149,7 @@ let
       in
       [
         {
-          spec = "FS-500-HDS-010-SDS-010-SMS-010";
+          spec = "FS-500";
           kind = "reachability-decision";
           source = "controlPlaneOut.model.data.*.trafficPathValidation.validPaths";
           modelPath = firstValidRow.modelPath;
@@ -180,7 +180,7 @@ let
       in
       [
         {
-          spec = "FS-500-HDS-010-SDS-010-SMS-030";
+          spec = "FS-500";
           kind = "decision-reason";
           source = "controlPlaneOut.model.data.*.trafficPathValidation.diagnostics";
           modelPath = firstDiagnosticRow.modelPath;
@@ -202,7 +202,7 @@ let
     else if firstInvalidRow != null then
       [
         {
-          spec = "FS-500-HDS-010-SDS-010-SMS-030";
+          spec = "FS-500";
           kind = "decision-reason";
           source = "controlPlaneOut.model.data.*.trafficPathValidation.invalidPaths";
           modelPath = firstInvalidRow.modelPath;
@@ -222,7 +222,7 @@ let
     else if firstValidRow != null then
       [
         {
-          spec = "FS-500-HDS-010-SDS-010-SMS-030";
+          spec = "FS-500";
           kind = "decision-reason";
           source = "controlPlaneOut.model.data.*.trafficPathValidation.validPaths";
           modelPath = firstValidRow.modelPath;

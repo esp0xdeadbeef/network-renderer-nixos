@@ -39,9 +39,9 @@ let
   entryFor =
     renderedInterfaceName: entry:
     if !builtins.isAttrs entry then
-      throw "FS-380-HDS-020-SDS-010-SMS-050: policyRoutingSourcePrefixes.${renderedInterfaceName} entry must be an attribute set (got ${builtins.toJSON entry})"
+      throw "FS-380: policyRoutingSourcePrefixes.${renderedInterfaceName} entry must be an attribute set (got ${builtins.toJSON entry})"
     else if !(builtins.isInt (entry.family or null)) then
-      throw "FS-380-HDS-020-SDS-010-SMS-050: policyRoutingSourcePrefixes.${renderedInterfaceName} entry publishes no integer family (got ${builtins.toJSON entry})"
+      throw "FS-380: policyRoutingSourcePrefixes.${renderedInterfaceName} entry publishes no integer family (got ${builtins.toJSON entry})"
     else if builtins.isString (entry.sourceFile or null) then
       {
         kind = "sourceFile";
@@ -53,7 +53,7 @@ let
         inherit (entry) family prefix;
       }
     else
-      throw "FS-380-HDS-020-SDS-010-SMS-050: policyRoutingSourcePrefixes.${renderedInterfaceName} entry states neither a prefix nor a sourceFile (got ${builtins.toJSON entry})";
+      throw "FS-380: policyRoutingSourcePrefixes.${renderedInterfaceName} entry states neither a prefix nor a sourceFile (got ${builtins.toJSON entry})";
 in
 {
   # NOTHING IS A VALID ANSWER; A GUESS IS NOT.

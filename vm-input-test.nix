@@ -1,6 +1,6 @@
 # NOTE: vm-input-test.nix updated (CMC-NIXOS-REMOVE-INTENT-INVENTORY).
 # Previously constructed intentPath/inventoryPath pointing to upstream data files.
-# Per FS-310-HDS-010-SDS-010-SMS-100, renderers consume ONLY CPM output.
+# Per FS-310, renderers consume ONLY CPM output.
 # Now provides cpmPath pointing to pre-built CPM JSON output.
 # The pipeline (compiler→NFM→CPM) must be run separately before invoking the VM harness.
 
