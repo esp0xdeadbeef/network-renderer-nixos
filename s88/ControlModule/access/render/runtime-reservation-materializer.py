@@ -29,7 +29,6 @@ identity.  Hostname may be supplied by exactly one of the two sources.
 from __future__ import annotations
 
 import argparse
-import grp
 import ipaddress
 import json
 import os
@@ -52,6 +51,7 @@ DUID = re.compile(r"^[0-9A-Fa-f]{4,260}$")
 DNS_RECORD_CLASSES = {"A", "AAAA", "PTR"}
 DNS_NAMESPACE = re.compile(r"^(?:[A-Za-z0-9][A-Za-z0-9_-]*\.)+$")
 POOL_RANGE = re.compile(r"^\s*(\S+)\s*-\s*(\S+)\s*$")
+GROUP_FILE = Path("/etc/group")
 
 
 class ReservationContractError(Exception):
@@ -377,8 +377,39 @@ def atomic_write(path: Path, value: dict[str, Any]) -> None:
         raise
 
 
+def group_id_from_file(group_name: str, group_file: Path | None = None) -> int:
+    """Resolve a local group id from /etc/group without an NSS round trip.
+
+    Containers use `group: files [success=merge] systemd`; calling
+    `grp.getgrnam()` at boot can block in the NSS/systemd-userdb path until the
+    unit's start timeout (measured on the neon HAT: every gen-kea unit with DNS
+    publication timed out at 120s, leaving Unbound and Kea down). The group
+    database is a local static file, so read it directly and fail closed with
+    the owning diagnostic if the group is absent or malformed.
+    """
+    path = group_file if group_file is not None else GROUP_FILE
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        raise ReservationContractError(
+            f"{DIAGNOSTIC}: cannot read local group database {path}: {exc}"
+        ) from exc
+    for line in lines:
+        fields = line.split(":")
+        if len(fields) >= 3 and fields[0] == group_name:
+            try:
+                return int(fields[2])
+            except ValueError as exc:
+                raise ReservationContractError(
+                    f"{DIAGNOSTIC}: invalid gid for group '{group_name}' in {path}"
+                ) from exc
+    raise ReservationContractError(
+        f"{DIAGNOSTIC}: group '{group_name}' is absent from local group database {path}"
+    )
+
+
 def atomic_write_dns(path: Path, lines: list[str], group_name: str) -> None:
-    group_id = grp.getgrnam(group_name).gr_gid
+    group_id = group_id_from_file(group_name)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o750)
     os.chmod(path.parent, 0o750)
     os.chown(path.parent, -1, group_id)
