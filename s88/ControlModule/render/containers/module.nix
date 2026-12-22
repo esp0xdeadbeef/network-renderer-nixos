@@ -190,15 +190,44 @@ in
       };
     })
     (lib.optionalAttrs (arpIsolationInterfaces != [ ]) {
-      boot.kernel.sysctl = lib.listToAttrs (
-        lib.concatMap (
-          iface:
-          [
-            { name = "net.ipv4.conf.${iface}.arp_ignore"; value = 1; }
-            { name = "net.ipv4.conf.${iface}.arp_announce"; value = 2; }
-          ]
-        ) arpIsolationInterfaces
-      );
+      # systemd-sysctl runs before container network interfaces exist (observed:
+      # `Couldn't write ... No such file or directory`), so the per-interface
+      # ARP isolation has to be applied once networkd has materialized them.
+      systemd.services.s88-arp-isolation = {
+        description = "Isolate ARP per container veth to keep ECMP ingress lanes";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "systemd-networkd.service" "systemd-udev-settle.service" ];
+        wants = [ "systemd-networkd.service" ];
+        path = [ pkgs.coreutils ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+        };
+        script = ''
+          set -eu
+          interfaces="${lib.concatStringsSep " " arpIsolationInterfaces}"
+          for _ in $(seq 1 100); do
+            ready=1
+            for iface in $interfaces; do
+              if [ ! -e "/proc/sys/net/ipv4/conf/$iface" ]; then
+                ready=0
+              fi
+            done
+            if [ "$ready" = 1 ]; then
+              break
+            fi
+            sleep 0.2
+          done
+          for iface in $interfaces; do
+            if [ ! -e "/proc/sys/net/ipv4/conf/$iface" ]; then
+              echo "s88-arp-isolation: interface $iface missing" >&2
+              exit 1
+            fi
+            printf '1\n' > "/proc/sys/net/ipv4/conf/$iface/arp_ignore"
+            printf '2\n' > "/proc/sys/net/ipv4/conf/$iface/arp_announce"
+          done
+        '';
+      };
     })
     (lib.optionalAttrs (containerNetworkRender.hasMultipathRoute or false) {
       boot.kernel.sysctl = {

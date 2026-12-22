@@ -134,12 +134,15 @@ in {
   policyNetworkdDoesNotOwnEcmp = policyNetworkdDefaultsInEcmpTable == [ ];
   selectorP2pInterfacesUnmanaged = selP2pUnmanaged && selNetworkdNonLoopback != [ ];
   selectorArpIsolation =
+    let
+      arpService = sel.systemd.services.s88-arp-isolation or { };
+      arpScript = arpService.script or "";
+    in
     selNetworkdNonLoopback != [ ]
-    && builtins.all (
-      name:
-      (sel.boot.kernel.sysctl."net.ipv4.conf.${name}.arp_ignore" or null) == 1
-      && (sel.boot.kernel.sysctl."net.ipv4.conf.${name}.arp_announce" or null) == 2
-    ) selNetworkdNonLoopback;
+    && hasInfix "/proc/sys/net/ipv4/conf/" arpScript
+    && hasInfix "arp_ignore" arpScript
+    && hasInfix "arp_announce" arpScript
+    && builtins.all (name: hasInfix name arpScript) selNetworkdNonLoopback;
 }
 NIX
 
