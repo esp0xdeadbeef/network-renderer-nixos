@@ -52,6 +52,27 @@ let
         )
       );
 
+  renderedInterfaces = renderedModel.renderedInterfaces or renderedModel.interfaces or { };
+
+  # FS-483: NetworkManager is enabled in provider-runtime containers by the
+  # WireGuard renderer (and by container profiles).  A painted p2p fabric
+  # interface is owned by systemd-networkd/FRR; NetworkManager must never
+  # adopt it, because its failed DHCP activation flushes the addresses the
+  # liveness/ECMP control plane depends on.  The provider contract's LAN name
+  # can be a logical/model name, so mark every realized p2p interface here by
+  # its rendered container name rather than trusting only one contract field.
+  p2pNetworkdInterfaces = lib.unique (
+    lib.filter (name: builtins.isString name && name != "")
+      (map
+        (iface: if (iface.sourceKind or null) == "p2p" then interfaceNameFor iface else null)
+        (builtins.attrValues renderedInterfaces))
+  );
+
+  unmanagedInterfaces = lib.unique (
+    p2pNetworkdInterfaces
+    ++ (if networkManagerWanInterfaces != [ ] then networkdManagedInterfaces else [ ])
+  );
+
   connections = builtins.listToAttrs (
     map (interfaceName: {
       name = "NetworkManager/system-connections/s88-${interfaceName}.nmconnection";
@@ -98,12 +119,15 @@ let
   );
 in
 {
-  config = lib.optionalAttrs (networkManagerWanInterfaces != [ ]) {
-    networking.networkmanager.enable = lib.mkForce true;
-    networking.networkmanager.unmanaged = map (
-      interfaceName: "interface-name:${interfaceName}"
-    ) networkdManagedInterfaces;
-    environment.etc = connections;
-    systemd.services = activationServices;
-  };
+  config =
+    lib.optionalAttrs (networkManagerWanInterfaces != [ ]) {
+      networking.networkmanager.enable = lib.mkForce true;
+      environment.etc = connections;
+      systemd.services = activationServices;
+    }
+    // lib.optionalAttrs (unmanagedInterfaces != [ ]) {
+      networking.networkmanager.unmanaged = map (
+        interfaceName: "interface-name:${interfaceName}"
+      ) unmanagedInterfaces;
+    };
 }

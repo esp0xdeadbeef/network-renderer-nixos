@@ -91,6 +91,15 @@ lib: let
   policyPeerLines = builtins.filter (line: hasPrefix "peer " line) (linesOf policyFrr);
   selDefaultsInNetworkd = defaults (allRoutes selNetworks);
   policyDefaultsInNetworkd = defaults (allRoutes policyNetworks);
+  selUnmanaged = sel.networking.networkmanager.unmanaged or [ ];
+  networkRuntimeName = key:
+    let m = builtins.match "10-(.*)" key; in if m == null then key else builtins.head m;
+  selNetworkdNonLoopback = builtins.map networkRuntimeName (
+    builtins.filter (key: key != "00-lo") (builtins.attrNames selNetworks)
+  );
+  selP2pUnmanaged = builtins.all (
+    name: builtins.elem "interface-name:${name}" selUnmanaged
+  ) selNetworkdNonLoopback;
   canonicalRoutes = bundle.canonical.canonicalRoutes or [ ];
   policyEcmpRoutes = builtins.filter (
     r:
@@ -123,6 +132,7 @@ in {
     ) policyEcmpTables;
   policyEcmpNotBfdGated = policyPeerLines == [ ] && !(builtins.any (line: hasInfix " bfd" line) policyDefaultLines);
   policyNetworkdDoesNotOwnEcmp = policyNetworkdDefaultsInEcmpTable == [ ];
+  selectorP2pInterfacesUnmanaged = selP2pUnmanaged && selNetworkdNonLoopback != [ ];
 }
 NIX
 
