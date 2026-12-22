@@ -46,6 +46,37 @@ let
     firewallRuleset = firewallArg.ruleset or null;
   };
 
+  # FS-110/FS-315: a container can attach more than one veth to the same host
+  # bridge (the clients-vpn onyx/opal policy uplinks share one modeled transit
+  # bridge). With Linux's default ARP flux, an ARP request for one interface's
+  # address can be answered on another interface of the same L2 segment, so
+  # traffic then arrives on the wrong ingress lane and the selector pins every
+  # flow to one exit. Per-interface ARP isolation keeps replies/announcements
+  # on the interface that owns the address; the rendered ingress rules can
+  # then select the intended onyx/opal lane while both members stay in use.
+  renderedVeths =
+    if builtins.isAttrs (renderedModel.veths or null) then builtins.attrValues renderedModel.veths else [ ];
+  arpIsolationInterfaces = lib.unique (
+    builtins.filter (
+      name:
+      builtins.isString name
+      && name != ""
+      && builtins.match "^[A-Za-z0-9_-]+$" name != null
+    ) (
+      map (
+        veth:
+        let
+          logical =
+            if builtins.isAttrs veth && builtins.isString (veth.interface or null) then
+              veth.interface
+            else
+              null;
+        in
+        if logical == null then null else containerNetworkRender.renderedInterfaceNames.${logical} or logical
+      ) renderedVeths
+    )
+  );
+
   interfaceRenames = import ./module/interface-renames.nix {
     inherit lib pkgs renderedModel;
   };
@@ -157,6 +188,17 @@ in
         inherit lib;
         interfaces = containerNetworkRender.ipv6AcceptRAInterfaces or [ ];
       };
+    })
+    (lib.optionalAttrs (arpIsolationInterfaces != [ ]) {
+      boot.kernel.sysctl = lib.listToAttrs (
+        lib.concatMap (
+          iface:
+          [
+            { name = "net.ipv4.conf.${iface}.arp_ignore"; value = 1; }
+            { name = "net.ipv4.conf.${iface}.arp_announce"; value = 2; }
+          ]
+        ) arpIsolationInterfaces
+      );
     })
     (lib.optionalAttrs (containerNetworkRender.hasMultipathRoute or false) {
       boot.kernel.sysctl = {

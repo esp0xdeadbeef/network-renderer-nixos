@@ -133,6 +133,13 @@ in {
   policyEcmpNotBfdGated = policyPeerLines == [ ] && !(builtins.any (line: hasInfix " bfd" line) policyDefaultLines);
   policyNetworkdDoesNotOwnEcmp = policyNetworkdDefaultsInEcmpTable == [ ];
   selectorP2pInterfacesUnmanaged = selP2pUnmanaged && selNetworkdNonLoopback != [ ];
+  selectorArpIsolation =
+    selNetworkdNonLoopback != [ ]
+    && builtins.all (
+      name:
+      (sel.boot.kernel.sysctl."net.ipv4.conf.${name}.arp_ignore" or null) == 1
+      && (sel.boot.kernel.sysctl."net.ipv4.conf.${name}.arp_announce" or null) == 2
+    ) selNetworkdNonLoopback;
 }
 NIX
 
