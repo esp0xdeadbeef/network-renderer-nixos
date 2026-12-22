@@ -734,14 +734,18 @@ let
     let
 
       canonicalOwnerName =
-        dst: table:
+        dst: table: gateway: metric:
         lib.findFirst (name: name != null) null (
           map (
             modelKey:
             let
               routes = canonicalPolicyRoutesByInterface.${modelKey} or [ ];
               matches = builtins.any (
-                route: (route.Destination or null) == dst && (route.Table or null) == table
+                route:
+                (route.Destination or null) == dst
+                && (route.Table or null) == table
+                && (route.Gateway or null) == gateway
+                && (route.Metric or null) == metric
               ) routes;
             in
             if matches then renderedInterfaceNames.${modelKey} or null else null
@@ -790,6 +794,7 @@ let
               owner =
                 if claimed route then
                   canonicalOwnerName (route.Destination or null) (route.Table or null)
+                    (route.Gateway or null) (route.Metric or null)
                 else
                   null;
             in
