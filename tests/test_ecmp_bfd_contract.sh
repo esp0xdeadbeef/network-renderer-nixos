@@ -79,6 +79,8 @@ lib: let
   policy = containers.${policyName}.config;
   selFrr = sel.services.frr.config or "";
   policyFrr = policy.services.frr.config or "";
+  selFrrPostStart = sel.systemd.services.frr.postStart or "";
+  policyFrrPostStart = policy.systemd.services.frr.postStart or "";
   selNetworks = sel.systemd.network.networks or { };
   policyNetworks = policy.systemd.network.networks or { };
   allRoutes = networks:
@@ -112,10 +114,21 @@ lib: let
   policyNetworkdDefaultsInEcmpTable = builtins.filter (
     route: builtins.elem (builtins.toString (route.Table or 0)) policyEcmpTables
   ) policyDefaultsInNetworkd;
+  frrPostStartWaitsAndReapplies = script:
+    hasInfix "/run/frr/$daemon.vty" script
+    && hasInfix "for daemon in mgmtd zebra staticd bfdd" script
+    && hasInfix "/bin/vtysh -b" script
+    && hasInfix "show bfd peers brief" script;
 in {
   selectorContainer = selName == "s-router-upstream-selector";
   policyContainer = policyName == "s-router-policy";
   selectorBfdPeers = builtins.length selPeerLines >= 2 && hasInfix "profile fast" selFrr;
+  selectorFrrConfigReconcile =
+    frrPostStartWaitsAndReapplies selFrrPostStart
+    && hasInfix "expected_peer_count=2" selFrrPostStart;
+  policyFrrConfigReconcile =
+    frrPostStartWaitsAndReapplies policyFrrPostStart
+    && hasInfix "expected_peer_count=0" policyFrrPostStart;
   selectorBfdStaticRoutes =
     builtins.length selLivenessRoutes >= 2
     && builtins.any (line: hasInfix "table " line) selLivenessRoutes;

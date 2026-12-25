@@ -92,11 +92,64 @@ let
     else
       lib.unique (map (entry: entry.interface) fabricBfdPeers);
 
+  expectedBfdPeers =
+    if ecmpMembers != [ ] then
+      lib.unique (
+        map (member: member.gateway) (
+          builtins.filter (member: member.livenessRequired or false) ecmpMembers
+        )
+      )
+    else
+      lib.unique (map (entry: entry.peer) fabricBfdPeers);
+
   waitForAddresses = ''
     for _iface in ${lib.concatStringsSep " " bfdInterfaces}; do
       while ! ip -6 -o addr show dev "$_iface" 2>/dev/null | grep 'scope global' | grep -qv tentative; do
         sleep 0.5
       done
+    done
+  '';
+
+  # NixOS starts FRR through watchfrr, which launches each enabled daemon and
+  # pushes that daemon's slice of frr.conf as soon as the daemon starts. Under
+  # boot/scheduling load a daemon's VTY socket can lag that one-shot push, so
+  # bfdd can come up without its rendered peers and every BFD-gated ECMP/route
+  # stays withdrawn. Wait for the daemon sockets, re-apply the integrated
+  # config, and verify every rendered BFD peer is present before the unit
+  # reports started.
+  reconcileFrrConfig = ''
+    set -eu
+    for _ in $(seq 1 120); do
+      ready=1
+      for daemon in mgmtd zebra staticd bfdd; do
+        if [ ! -S "/run/frr/$daemon.vty" ]; then
+          ready=0
+        fi
+      done
+      if [ "$ready" = 1 ]; then
+        break
+      fi
+      sleep 0.25
+    done
+    for daemon in mgmtd zebra staticd bfdd; do
+      if [ ! -S "/run/frr/$daemon.vty" ]; then
+        echo "s88-frr: daemon socket /run/frr/$daemon.vty did not appear" >&2
+        exit 1
+      fi
+    done
+    expected_peer_count=${toString (builtins.length expectedBfdPeers)}
+    for attempt in $(seq 1 40); do
+      ${pkgs.frr}/bin/vtysh -b >/dev/null 2>&1 || true
+      peer_count=$(${pkgs.frr}/bin/vtysh -d bfdd -c 'show bfd peers brief' 2>/dev/null \
+        | awk '$1 ~ /^[0-9]+$/ && NF >= 4 { n++ } END { print n + 0 }' || echo 0)
+      if [ "$peer_count" -ge "$expected_peer_count" ]; then
+        break
+      fi
+      if [ "$attempt" = 40 ]; then
+        echo "s88-frr: expected $expected_peer_count BFD peers, bfdd reports $peer_count after config reapply" >&2
+        exit 1
+      fi
+      sleep 0.5
     done
   '';
 in
@@ -107,8 +160,9 @@ in
       config = frrConfig;
     };
     systemd.services.frr = {
-      path = [ pkgs.iproute2 ];
+      path = [ pkgs.iproute2 pkgs.frr pkgs.coreutils pkgs.gnugrep pkgs.gawk ];
       preStart = waitForAddresses;
+      postStart = reconcileFrrConfig;
       # The renderer drives frr from the s88-frr timer (OnBootSec below) so
       # networkd has a head start and the BFD interfaces carry addresses. This
       # is a fallback, not a lock: the weakest priority (mkOptionDefault,
