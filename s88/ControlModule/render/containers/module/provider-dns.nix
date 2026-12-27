@@ -76,9 +76,7 @@ let
     ++ lib.optional
       (unsupportedDhcpClients != [ ])
       ("peer-advertised DHCP DNS is only realized for udhcpc, not: ${builtins.concatStringsSep ", " unsupportedDhcpClients}")
-    ++ lib.optional
-      (!dynamic && dnsFile == null)
-      "provider DNS requires services.dns.dnsFile or an explicit peer-DNS selection";
+    ;
 in
 {
   inherit
