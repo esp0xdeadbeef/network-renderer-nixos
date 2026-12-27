@@ -160,7 +160,9 @@ in {
   rendererRefreshesUnbound =
     has "providerDns.dynamic" dnsServices
     && has "ExecStartPost" dnsServices
-    && has "try-restart unbound.service" dnsServices;
+    && has "unbound-control" dnsServices
+    && has "reload" dnsServices
+    && has "chmod 0644" dnsServices;
 }
 NIX
 

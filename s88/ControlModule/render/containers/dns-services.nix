@@ -170,6 +170,13 @@ else
       fi
     '';
 
+    dnsProviderForwardersReload = pkgs.writeShellScriptBin "dns-provider-forwarders-reload" ''
+      set -euo pipefail
+      if ${pkgs.systemd}/bin/systemctl is-active --quiet unbound.service; then
+        ${pkgs.unbound}/bin/unbound-control -c /etc/unbound/unbound.conf reload
+      fi
+    '';
+
     dnsOutgoingInterfaceMaterializer = pkgs.writeShellScriptBin "dns-outgoing-interface-materializer" ''
       set -euo pipefail
       out_file="$1"
@@ -620,7 +627,7 @@ else
         ExecStart = "${dnsFileForwarderMaterializer}/bin/dns-file-forwarder-materializer ${lib.escapeShellArg dnsFile} /run/unbound/provider-forwarders.conf ${
           if providerDns.dynamic then "90" else "0"
         }";
-        ExecStartPost = "-${pkgs.systemd}/bin/systemctl try-restart unbound.service";
+        ExecStartPost = "${dnsProviderForwardersReload}/bin/dns-provider-forwarders-reload";
       };
     };
 
