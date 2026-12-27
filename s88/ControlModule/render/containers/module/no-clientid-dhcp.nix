@@ -139,7 +139,10 @@ let
                 ${pkgs.coreutils}/bin/mkdir -p "$(${pkgs.coreutils}/bin/dirname "$target")"
                 {
                   sep=""
+                  seen=" "
                   for d in $dns; do
+                    case "$seen" in *" $d "*) continue ;; esac
+                    seen="$seen$d "
                     printf '%s%s' "$sep" "$d"
                     sep=","
                   done

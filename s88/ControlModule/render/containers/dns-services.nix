@@ -150,15 +150,15 @@ else
         echo 'forward-zone:'
         echo '  name: "."'
         while IFS= read -r addr; do
-          addr="''${addr//[[:space:]]/}"
           [ -n "$addr" ] || continue
           printf '  forward-addr: %s\n' "$addr"
           case "$addr" in
             *:*) printf '%s\n' "$addr" >> "$v6file" ;;
             *) printf '%s\n' "$addr" >> "$v4file" ;;
           esac
-        done < <(tr ',' '\n' < "$dns_file")
+        done < <(tr ',' '\n' < "$dns_file" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$' | sort -u)
       } > "$out_tmp"
+      chmod 0644 "$out_tmp"
       mv "$out_tmp" "$out_file"
       if [ -s "$v4file" ] && ${pkgs.nftables}/bin/nft list set inet router s88_dns_provider_upstream4 >/dev/null 2>&1; then
         ${pkgs.nftables}/bin/nft flush set inet router s88_dns_provider_upstream4

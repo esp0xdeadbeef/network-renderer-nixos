@@ -28,8 +28,11 @@ in
         ${pkgs.coreutils}/bin/mkdir -p "$(${pkgs.coreutils}/bin/dirname "$target")"
         {
           sep=""
+          seen=" "
           for d in "''${DNS1:-}" "''${DNS2:-}"; do
             [ -n "$d" ] || continue
+            case "$seen" in *" $d "*) continue ;; esac
+            seen="$seen$d "
             printf '%s%s' "$sep" "$d"
             sep=","
           done
