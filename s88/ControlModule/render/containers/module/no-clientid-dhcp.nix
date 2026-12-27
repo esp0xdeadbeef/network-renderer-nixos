@@ -54,13 +54,24 @@ let
     in
     ipv4.dhcpClient or "systemd";
 
+  services =
+    if builtins.isAttrs (renderedModel.services or null) then renderedModel.services else { };
+  dnsService = if builtins.isAttrs (services.dns or null) then services.dns else { };
+  dnsFile =
+    let value = dnsService.dnsFile or null;
+    in if builtins.isString value && value != "" then value else null;
+
   dhcpOptionsFor =
     logicalName:
     let
       uplink = assignedUplinkFor logicalName;
       ipv4 = attrsOrEmpty (uplink.ipv4 or null);
+      options = if builtins.isList (ipv4.dhcpOptions or null) then ipv4.dhcpOptions else [ ];
     in
-    if builtins.isList (ipv4.dhcpOptions or null) then ipv4.dhcpOptions else [ ];
+    if (ipv4.usePeerDns or false) == true && !(builtins.elem "dns" options) then
+      options ++ [ "dns" ]
+    else
+      options;
 
   policyTablesFor =
     logicalName:
@@ -85,6 +96,16 @@ let
     let
       ifaceName = ifaceNameFor logicalName;
       client = dhcpClientFor logicalName;
+      ipv4 = attrsOrEmpty ((assignedUplinkFor logicalName).ipv4 or null);
+      usePeerDns = (ipv4.usePeerDns or false) == true;
+      peerDnsFile = if usePeerDns then dnsFile else null;
+      _peerDnsValidation =
+        if usePeerDns && !(builtins.isString dnsFile) then
+          throw "network-renderer-nixos DHCP DNS: peer-advertised DNS requires services.dns.dnsFile to name the runtime source path"
+        else if usePeerDns && client != "udhcpc" then
+          throw "network-renderer-nixos DHCP DNS: peer-advertised DNS is only realized for udhcpc, not '${client}'"
+        else
+          true;
       unit = "s88-udhcpc-${sanitizeName logicalName}";
       policyTables = policyTablesFor logicalName;
       udhcpcScript = pkgs.writeShellScript "s88-udhcpc-script" ''
@@ -112,6 +133,21 @@ let
               for d in $dns; do
                 echo "nameserver $d" >> /run/wan-dns.conf
               done
+              ${lib.optionalString (peerDnsFile != null) ''
+                target=${lib.escapeShellArg peerDnsFile}
+                tmp="$target.tmp"
+                ${pkgs.coreutils}/bin/mkdir -p "$(${pkgs.coreutils}/bin/dirname "$target")"
+                {
+                  sep=""
+                  for d in $dns; do
+                    printf '%s%s' "$sep" "$d"
+                    sep=","
+                  done
+                  printf '\n'
+                } > "$tmp"
+                ${pkgs.coreutils}/bin/mv "$tmp" "$target"
+                ${pkgs.systemd}/bin/systemctl --no-block restart dns-provider-forwarders.service || true
+              ''}
             fi
             ;;
           deconfig)
@@ -132,7 +168,7 @@ let
     in
     {
       name = unit;
-      value = {
+      value = builtins.seq _peerDnsValidation {
         description = "DHCPv4 (${client}, no client-id) on ${ifaceName}";
         wantedBy = [ "multi-user.target" ];
         after = [ "network-pre.target" ];

@@ -123,7 +123,7 @@ let
       { };
 
   dnsServices = import ./dns-services.nix {
-    inherit lib pkgs renderedModel;
+    inherit lib pkgs renderedModel uplinks wanUplinkName;
     forwardingIntent =
       (firewallArg.lookup or { }).forwardingIntent or firewallArg.forwardingIntent or { };
   };

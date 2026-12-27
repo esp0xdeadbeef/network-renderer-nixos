@@ -3,6 +3,8 @@
   pkgs,
   renderedModel,
   forwardingIntent ? { },
+  uplinks ? { },
+  wanUplinkName ? null,
 }:
 
 let
@@ -41,6 +43,18 @@ else
       strictEgress
       dnsFile
       ;
+
+    providerDns = import ./module/provider-dns.nix {
+      inherit lib renderedModel uplinks wanUplinkName;
+    };
+    _providerDnsValid =
+      if providerDns.validationErrors == [ ] then
+        true
+      else
+        throw (
+          "network-renderer-nixos DNS DNS_PROVIDER_SOURCE_INVALID: "
+          + builtins.concatStringsSep "; " providerDns.validationErrors
+        );
 
     controlledAuthority = validationAuthority != null;
 
@@ -116,24 +130,36 @@ else
       set -euo pipefail
       dns_file="$1"
       out_file="$2"
+      wait_seconds="''${3:-0}"
+      if [ "$wait_seconds" -gt 0 ]; then
+        for _ in $(seq 1 "$wait_seconds"); do
+          [ -s "$dns_file" ] && break
+          sleep 1
+        done
+      fi
+      if [ ! -s "$dns_file" ]; then
+        echo "dns-file-forwarder-materializer: provider DNS source $dns_file is missing or empty" >&2
+        exit 1
+      fi
       mkdir -p "$(dirname "$out_file")"
       v4file="$(mktemp)"
       v6file="$(mktemp)"
-      trap 'rm -f "$v4file" "$v6file"' EXIT
+      out_tmp="$(mktemp "$(dirname "$out_file")/.provider-forwarders.XXXXXX")"
+      trap 'rm -f "$v4file" "$v6file" "$out_tmp"' EXIT
       {
         echo 'forward-zone:'
         echo '  name: "."'
-        tr ',' '\n' < "$dns_file" \
-          | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' \
-          | grep -v '^$' \
-          | while read -r addr; do
-              printf '  forward-addr: %s\n' "$addr"
-              case "$addr" in
-                *:*) printf '%s\n' "$addr" >> "$v6file" ;;
-                *) printf '%s\n' "$addr" >> "$v4file" ;;
-              esac
-            done
-      } > "$out_file"
+        while IFS= read -r addr; do
+          addr="''${addr//[[:space:]]/}"
+          [ -n "$addr" ] || continue
+          printf '  forward-addr: %s\n' "$addr"
+          case "$addr" in
+            *:*) printf '%s\n' "$addr" >> "$v6file" ;;
+            *) printf '%s\n' "$addr" >> "$v4file" ;;
+          esac
+        done < <(tr ',' '\n' < "$dns_file")
+      } > "$out_tmp"
+      mv "$out_tmp" "$out_file"
       if [ -s "$v4file" ] && ${pkgs.nftables}/bin/nft list set inet router s88_dns_provider_upstream4 >/dev/null 2>&1; then
         ${pkgs.nftables}/bin/nft flush set inet router s88_dns_provider_upstream4
         ${pkgs.nftables}/bin/nft add element inet router s88_dns_provider_upstream4 "{ $(paste -sd, "$v4file") }"
@@ -385,7 +411,7 @@ else
       in
       "network-renderer-nixos DNS reproducibility warning ${code} [${sourceLayer}]${body}${detail}; address material is intentionally omitted";
   in
-  {
+  builtins.seq _providerDnsValid {
     warnings = map formatReproducibilityWarning reproducibilityWarnings;
 
     services.unbound = {
@@ -586,11 +612,15 @@ else
         pkgs.gnused
         pkgs.gnugrep
         pkgs.nftables
+        pkgs.systemd
       ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        ExecStart = "${dnsFileForwarderMaterializer}/bin/dns-file-forwarder-materializer ${dnsFile} /run/unbound/provider-forwarders.conf";
+        ExecStart = "${dnsFileForwarderMaterializer}/bin/dns-file-forwarder-materializer ${lib.escapeShellArg dnsFile} /run/unbound/provider-forwarders.conf ${
+          if providerDns.dynamic then "90" else "0"
+        }";
+        ExecStartPost = "-${pkgs.systemd}/bin/systemctl try-restart unbound.service";
       };
     };
 

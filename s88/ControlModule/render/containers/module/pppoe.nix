@@ -151,12 +151,20 @@ let
         defaultRoute6Lines =
           if clientIpv6Config != null && clientIpv6Config.defaultRoute then "defaultroute6" else "";
         usePeerDns = clientConfig.usePeerDns or true;
+        dnsFile =
+          let
+            services = if builtins.isAttrs (renderedModel.services or null) then renderedModel.services else { };
+            dns = if builtins.isAttrs (services.dns or null) then services.dns else { };
+            value = dns.dnsFile or null;
+          in
+          if usePeerDns && builtins.isString value && value != "" then value else null;
         peerDns = import ./pppoe/client-peer-dns.nix {
           inherit
             lib
             pkgs
             peerName
             usePeerDns
+            dnsFile
             ;
           scriptSuffix = sanitizeName logicalIf;
         };

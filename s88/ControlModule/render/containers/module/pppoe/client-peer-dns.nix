@@ -1,4 +1,4 @@
-{ lib, pkgs, peerName, scriptSuffix, usePeerDns }:
+{ lib, pkgs, peerName, scriptSuffix, usePeerDns, dnsFile ? null }:
 
 let
   runtimeResolvConf = "/run/pppd/${peerName}.resolv.conf";
@@ -21,6 +21,24 @@ in
         fi
       } > ${lib.escapeShellArg runtimeResolvConf}
     fi
+    ${lib.optionalString (dnsFile != null) ''
+      if [ -n "''${DNS1:-}" ] || [ -n "''${DNS2:-}" ]; then
+        target=${lib.escapeShellArg dnsFile}
+        tmp="$target.tmp"
+        ${pkgs.coreutils}/bin/mkdir -p "$(${pkgs.coreutils}/bin/dirname "$target")"
+        {
+          sep=""
+          for d in "''${DNS1:-}" "''${DNS2:-}"; do
+            [ -n "$d" ] || continue
+            printf '%s%s' "$sep" "$d"
+            sep=","
+          done
+          printf '\n'
+        } > "$tmp"
+        ${pkgs.coreutils}/bin/mv "$tmp" "$target"
+        ${pkgs.systemd}/bin/systemctl --no-block restart dns-provider-forwarders.service || true
+      fi
+    ''}
   '';
 
   ipDownOption = lib.optionalString usePeerDns "ip-down-script ${
