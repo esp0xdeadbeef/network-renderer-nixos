@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# FS IDs: FS-970 (site FS-030/FS-140): protected reservation materialization joins
-# identities and publishes DNS without an NSS round trip at boot.
+# FS IDs: FS-970 (site FS-030/FS-140), FS-960: protected reservation materialization
+# joins identities and publishes DNS without an NSS round trip at boot, and its
+# units tolerate the cold emulated-FAT boot before Unbound/Kea depend on them.
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 materializer="${repo_root}/s88/ControlModule/access/render/runtime-reservation-materializer.py"
@@ -83,5 +84,66 @@ if PYTHONPATH="${tmp}/pypoison" timeout 10 python3 "${materializer}" \
   exit 1
 fi
 grep -q "definitely-missing-group" "${tmp}/missing.err"
+
+# Cold emulated-FAT boot runs every access scope's materializer at once while the
+# guest and its containers are still starting. Under that load the old 120s
+# oneshot timeout killed gen-kea before it wrote its outputs (measured 103-122s
+# across the neon access scopes), and Unbound/Kea Requires then failed the
+# tenant's whole resolver. The unit bound must cover that boot with margin, not
+# race it.
+cat > "${tmp}/unit-timeout.nix" <<'NIX'
+let
+  repo = builtins.getEnv "MATERIALIZER_REPO";
+  flake = builtins.getFlake ("path:" + repo);
+  lib = flake.inputs.nixpkgs.lib;
+  pkgs = {
+    python3Minimal = "/nix/store/fake-python";
+    runtimeShell = "/bin/sh";
+    coreutils = "/nix/store/fake-coreutils";
+    kea = "/nix/store/fake-kea";
+    iproute2 = "/nix/store/fake-iproute2";
+    gnugrep = "/nix/store/fake-gnugrep";
+    gawk = "/nix/store/fake-gawk";
+    nftables = "/nix/store/fake-nftables";
+    unbound = "/nix/store/fake-unbound";
+    writeText = name: _: "/nix/store/fake-${name}";
+    writeShellScript = name: _: "/nix/store/fake-${name}";
+  };
+  scope = {
+    fileStem = "test";
+    subnetId = 1;
+    subnet = "10.99.0.0/24";
+    pool = "10.99.0.100 - 10.99.0.200";
+    router = "10.99.0.1";
+    dnsServers = [ "10.99.0.1" ];
+    domain = "test.home.arpa";
+    interfaceName = "test0";
+    reservations = [ ];
+  };
+  v4 = import (repo + "/s88/ControlModule/access/render/kea.nix") { inherit lib pkgs scope; };
+  v6 = import (repo + "/s88/ControlModule/access/render/kea-dhcp6.nix") { inherit lib pkgs scope; };
+  parse = value:
+    if builtins.isInt value then value
+    else
+      let m = builtins.match "([0-9]+)s" value;
+      in if m == null then 0 else builtins.fromJSON (builtins.head m);
+in {
+  v4Timeout = parse v4.systemd.services."gen-kea-test".serviceConfig.TimeoutStartSec;
+  v6Timeout = parse v6.systemd.services."gen-kea-dhcp6-test".serviceConfig.TimeoutStartSec;
+}
+NIX
+timeouts="$(MATERIALIZER_REPO="$repo_root" nix eval --extra-experimental-features 'nix-command flakes' --impure --json --no-write-lock-file --file "${tmp}/unit-timeout.nix")"
+python3 - "$timeouts" <<'PY'
+import json, sys
+r = json.loads(sys.argv[1])
+required = 300
+for key in ("v4Timeout", "v6Timeout"):
+    if r.get(key, 0) < required:
+        raise SystemExit(
+            f"FAIL gen-kea start timeout {key}={r.get(key)}s < {required}s: "
+            "cold FAT boot runs materializers concurrently and exceeded the old 120s bound"
+        )
+print(f"PASS gen-kea start timeouts cover cold FAT boot ({r['v4Timeout']}s v4, {r['v6Timeout']}s v6)")
+PY
 
 echo "PASS runtime reservation materializer (FS-970 local group lookup, identity join, DNS publication, fail-closed)"

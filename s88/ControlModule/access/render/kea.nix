@@ -239,7 +239,12 @@ in
       serviceConfig = {
         Type = "oneshot";
 
-        TimeoutStartSec = "120s";
+        # Cold emulated-FAT boot starts every access scope's materializer at
+        # once while the guest is still booting; measured 103-122s on neon, so
+        # the old 120s timeout killed one scope and Unbound's Requires then
+        # failed that tenant's resolver. Keep a generous bound while still
+        # failing closed instead of leaving the oneshot unbounded.
+        TimeoutStartSec = "300s";
         ExecStartPre = [
           "${pkgs.coreutils}/bin/mkdir -p /run/etc/kea"
           "${pkgs.coreutils}/bin/mkdir -p /run/protected-reservation-dns"

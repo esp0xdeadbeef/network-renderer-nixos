@@ -177,7 +177,10 @@ in
     ++ lib.optional protectedNamePublicationEnabled "unbound.service";
     serviceConfig = {
       Type = "oneshot";
-      TimeoutStartSec = "120s";
+      # Same cold-boot budget as the DHCPv4 materializer (FS-970/FS-960):
+      # parallel access-scope materializers exceed 120s while the FAT guest
+      # boots, and their dependent resolver/DHCP units must not fail the tenant.
+      TimeoutStartSec = "300s";
       ExecStartPre = [
         "${pkgs.coreutils}/bin/mkdir -p /run/etc/kea"
         "${pkgs.coreutils}/bin/mkdir -p /run/protected-reservation-dns"
