@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # FS IDs: FS-970 (site FS-030/FS-140), FS-960: protected reservation materialization
 # joins identities and publishes DNS without an NSS round trip at boot, and its
-# units tolerate the cold emulated-FAT boot before Unbound/Kea depend on them.
+# units tolerate the cold emulated-HAT boot before Unbound/Kea depend on them.
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 materializer="${repo_root}/s88/ControlModule/access/render/runtime-reservation-materializer.py"
@@ -85,7 +85,7 @@ if PYTHONPATH="${tmp}/pypoison" timeout 10 python3 "${materializer}" \
 fi
 grep -q "definitely-missing-group" "${tmp}/missing.err"
 
-# Cold emulated-FAT boot runs every access scope's materializer at once while the
+# Cold emulated-HAT boot runs every access scope's materializer at once while the
 # guest and its containers are still starting. Under that load the old 120s
 # oneshot timeout killed gen-kea before it wrote its outputs (measured 103-122s
 # across the neon access scopes), and Unbound/Kea Requires then failed the
@@ -141,9 +141,9 @@ for key in ("v4Timeout", "v6Timeout"):
     if r.get(key, 0) < required:
         raise SystemExit(
             f"FAIL gen-kea start timeout {key}={r.get(key)}s < {required}s: "
-            "cold FAT boot runs materializers concurrently and exceeded the old 120s bound"
+            "cold HAT boot runs materializers concurrently and exceeded the old 120s bound"
         )
-print(f"PASS gen-kea start timeouts cover cold FAT boot ({r['v4Timeout']}s v4, {r['v6Timeout']}s v6)")
+print(f"PASS gen-kea start timeouts cover cold HAT boot ({r['v4Timeout']}s v4, {r['v6Timeout']}s v6)")
 PY
 
 echo "PASS runtime reservation materializer (FS-970 local group lookup, identity join, DNS publication, fail-closed)"

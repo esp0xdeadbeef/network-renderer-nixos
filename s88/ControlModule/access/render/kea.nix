@@ -239,7 +239,7 @@ in
       serviceConfig = {
         Type = "oneshot";
 
-        # Cold emulated-FAT boot starts every access scope's materializer at
+        # Cold emulated-HAT boot starts every access scope's materializer at
         # once while the guest is still booting; measured 103-122s on neon, so
         # the old 120s timeout killed one scope and Unbound's Requires then
         # failed that tenant's resolver. Keep a generous bound while still
