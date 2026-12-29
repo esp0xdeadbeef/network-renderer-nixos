@@ -266,6 +266,13 @@
                 legacyMgmtNetworks
             );
 
+          mgmtCarriers = import ./s88/ControlModule/render/host-bridge-carriers.nix { inherit lib; } {
+            netdevs = mgmtNetdevs;
+            networks = mgmtNetworks;
+          };
+          mgmtNetdevsFinal = mgmtCarriers.netdevs;
+          mgmtNetworksFinal = mgmtCarriers.networks;
+
           mgmtDhcpOverride =
             if !hostManagementRender.handled && renderedHasMgmtVlan && mgmtAddressIsDhcp then
               {
@@ -287,8 +294,8 @@
 
           hostRequiresNetworkd = requiresNetworkd {
             inherit renderedContainers;
-            renderedNetdevs = renderedNetdevs // mgmtNetdevs;
-            renderedNetworks = renderedNetworks // mgmtNetworks;
+            renderedNetdevs = renderedNetdevs // mgmtNetdevsFinal;
+            renderedNetworks = renderedNetworks // mgmtNetworksFinal;
           };
 
           publicIngressConfig = import ./s88/ControlModule/module/public-ingress.nix {
@@ -354,7 +361,7 @@
           networking.useDHCP = lib.mkIf hostRequiresNetworkd false;
           networking.useHostResolvConf = userLib.mkForce false;
 
-          systemd.network.netdevs = renderedNetdevs // mgmtNetdevs;
+          systemd.network.netdevs = renderedNetdevs // mgmtNetdevsFinal;
           environment.etc."network-artifacts/container-veth-attachments.json".text = builtins.toJSON {
             attachments = containerBridges.vethAttachments (rendered.containers or { });
             renderedContainerNames = builtins.attrNames (rendered.containers or { });
@@ -367,7 +374,7 @@
 
           systemd.network.networks =
             renderedNetworks
-            // mgmtNetworks
+            // mgmtNetworksFinal
             // mgmtDhcpOverride
 
             // builtins.listToAttrs (

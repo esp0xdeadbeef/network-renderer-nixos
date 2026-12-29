@@ -6,7 +6,7 @@ NixOS renderer: consumes one validated canonical bundle (plus optional validated
 
 The authoritative requirements and ownership matrix are in the canonical FS:
 `network-codex-agent/GAMP/FS/README.md`. This repository's FS coverage:
-FS-110 FS-150 FS-161 FS-168 FS-169 FS-210 FS-230 FS-260 FS-310 FS-320 FS-321 FS-322 FS-770 FS-982
+FS-110 FS-150 FS-161 FS-168 FS-169 FS-210 FS-230 FS-260 FS-310 FS-320 FS-321 FS-322 FS-770 FS-982 FS-992
 
 Every renderer/model layer consumes only its declared upstream contract (one
 validated canonical realization bundle plus optional validated platform binding

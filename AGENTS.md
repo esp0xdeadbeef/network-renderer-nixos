@@ -10,7 +10,7 @@ IDs and the owning-layer fact only. There is no legacy multi-layer spec bible, t
 - Root cause first: find the first wrong owning layer, write a focused failing
   test in that layer, record RED, then make the smallest fix and record GREEN.
 - This repository owns: NixOS renderer: consumes one validated canonical bundle (plus optional validated platform binding) and produces a NixOS configuration attribute set (networkd, containers, nftables firewall/NAT, DNS/DHCP/RA, routes, ingress, overlays, secrets, state).
-- FS coverage for this repository: FS-110 FS-150 FS-161 FS-168 FS-169 FS-210 FS-230 FS-260 FS-310 FS-320 FS-321 FS-322 FS-770 FS-982
+- FS coverage for this repository: FS-110 FS-150 FS-161 FS-168 FS-169 FS-210 FS-230 FS-260 FS-310 FS-320 FS-321 FS-322 FS-770 FS-982 FS-992
 - Tests are lean, reusable scenario/property tests under `tests/` (run with
   `./run-all-tests.sh`; individual scripts also run directly). Tests cite FS IDs;
   no copied per-atom tests, no existence-only stubs, no skipped verdicts.

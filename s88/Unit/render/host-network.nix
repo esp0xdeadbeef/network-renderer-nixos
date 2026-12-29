@@ -67,6 +67,11 @@ let
     }
   );
 
+  hostBridgeCarriers = import ../../ControlModule/render/host-bridge-carriers.nix { inherit lib; } {
+    netdevs = hostSystemd.netdevs;
+    networks = hostSystemd.networks;
+  };
+
   containerRenderings = trace.emit "host-network:${hostName}:containers" (
     import ../../ControlModule/render/containers.nix {
       inherit repoPath;
@@ -115,8 +120,8 @@ in
   alarms = pipelineAlarmModel.alarms;
   warnings = pipelineAlarmModel.warningMessages;
 
-  netdevs = hostSystemd.netdevs;
-  networks = hostSystemd.networks;
+  netdevs = hostBridgeCarriers.netdevs;
+  networks = hostBridgeCarriers.networks;
   containers = containerRenderings // pppoeServerContainers;
   sites = renderSites;
 
