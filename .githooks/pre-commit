@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Delegation shim: the canonical network-* pre-commit hook lives once in
-# nixos/library/network/pre-commit-nix-parse.sh (FS-981).
+# network-labs/shared/pre-commit-nix-parse.sh (FS-981).
 set -euo pipefail
 repo_root="$(git rev-parse --show-toplevel)"
-shared="${repo_root}/../nixos/library/network/pre-commit-nix-parse.sh"
+shared="$(cd "${repo_root}/.." && pwd)/network-labs/shared/pre-commit-nix-parse.sh"
 if [ ! -x "$shared" ]; then
   echo "pre-commit: shared hook not found at ${shared}" >&2
   exit 1
