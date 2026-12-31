@@ -40,14 +40,6 @@ let
       actualName = actualNameForInterface ifName iface;
       backingRef =
         if builtins.isAttrs (iface.backingRef or null) then iface.backingRef else { };
-      backingRefIdTail =
-        if builtins.isString (backingRef.id or null) then
-          let
-            parts = lib.splitString "::" backingRef.id;
-          in
-          if builtins.length parts == 0 then null else builtins.elemAt parts (builtins.length parts - 1)
-        else
-          null;
       connectivity = if builtins.isAttrs (iface.connectivity or null) then iface.connectivity else { };
     in
     {
@@ -67,7 +59,6 @@ let
           (iface.sourceInterface or null)
           (connectivity.upstream or null)
           (backingRef.name or null)
-          backingRefIdTail
           (backingRef.kind or null)
         ]
         ++ asStringList (iface.interfaceAliases or [ ])
